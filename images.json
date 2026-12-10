@@ -26,7 +26,59 @@
   "back": 3
  },
  "694644": {
-  "back": 3
+  "size": [
+   14,
+   14,
+   19
+  ],
+  "exact": 1,
+  "note": "Blue velvet box, lid hinged at the back; eight mini-LP CDs stand inside.",
+  "open": {
+   "lid": 0.3,
+   "colour": "#1f2a55",
+   "contents": [
+    {
+     "t": "Queen",
+     "front": 4,
+     "back": 5
+    },
+    {
+     "t": "Queen II",
+     "front": 6,
+     "back": 7
+    },
+    {
+     "t": "Sheer Heart Attack",
+     "front": 8,
+     "back": 9
+    },
+    {
+     "t": "A Night At The Opera",
+     "front": 10,
+     "back": 11
+    },
+    {
+     "t": "A Day At The Races",
+     "front": 12,
+     "back": 13
+    },
+    {
+     "t": "News Of The World",
+     "front": 14,
+     "back": 15
+    },
+    {
+     "t": "Jazz",
+     "front": 16,
+     "back": 17
+    },
+    {
+     "t": "The Game",
+     "front": 18,
+     "back": 19
+    }
+   ]
+  }
  },
  "9305781": {
   "back": 2
