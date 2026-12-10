@@ -216,8 +216,11 @@ const SORTS=[['format','Format'],['year','Year released'],['added','Date added']
 // the wantlist is organised by the values typed into supplementary.csv, like the old sheet
 const SORTS_W=[['era','Album era'],['series','Series'],['country','Country'],['est','My price estimate'],['format','Format'],['year','Year released'],['added','Date added'],['colour','Spine colour']];
 const sortList=()=>tab==='wantlist'?SORTS_W:SORTS;
+const sizeOf=it=>(QS.roles(it.r).picked||{}).size;
 function dims(it){
-  const K=KIND[it.k],n=Math.max(1,it.n||1);
+  const K=KIND[it.k],n=Math.max(1,it.n||1),sz=sizeOf(it);
+  // a measured size wins (shelf units are 25 cm; thickness a little exaggerated so the spine can be read)
+  if(sz)return{h:sz[0]/25,d:sz[1]/25,t:Math.max(.05,sz[2]/25*1.3)};
   if(it.k==='box'){const parts=it.f.split('+').length;return{h:it.vb?1.3:.64,d:it.vb?1.3:.64,t:Math.min(.34,.15+parts*.025)}}
   return{h:K.h,d:K.d,t:K.t+(n-1)*K.per};
 }
@@ -816,7 +819,7 @@ async function refresh(force){
 }
 {const c=QS.cached();if(c){data=c;status='updating…'}}
 setTab(location.hash==='#wantlist'?'wantlist':'collection',false,true);
-Promise.all([fontsReady,stripsReady]).then(()=>{if(data.at){pickAll();show()}refresh()});
+Promise.all([fontsReady,stripsReady,QS.picksReady]).then(()=>{if(data.at){pickAll();show()}refresh()});
 QS.loadSupp().then(m=>{supp=m;data.want.forEach(it=>delete it._h);data.want.forEach(it=>{const t=spineCache.get(it.id);if(t){t.dispose();spineCache.delete(it.id)}});if(tab==='wantlist'&&data.at)show()});
 fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(d=>{if(d&&d.rates&&d.rates.GBP){gbp=d.rates.GBP;store.set('qs-gbp',String(gbp))}}).catch(()=>{});
 

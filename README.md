@@ -36,4 +36,6 @@ The shelf reads every image on a listing from Discogs. Normally image 1 is the f
 
 - `front`, `back`: the picture used on that face of the shelf piece. `null` means none fits: the front gets a drawn sleeve and the back stays plain.
 - `label`: the record label, shown through the hole of a company sleeve.
+- `labelB`: the B-side label, seen through the back of a company or plain sleeve (normally image 1).
+- `size`: the real size as it stands on the shelf, `[height, width, thickness]` in cm, e.g. `"size": [29.5, 24, 2.5]`.
 - `note`: why, shown under the images in the card.
