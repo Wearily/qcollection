@@ -95,8 +95,49 @@ const QS = (() => {
   }
   function cached() { try { const c = JSON.parse(store.get('qs-data') || 'null'); return c && Array.isArray(c.col) ? c : null } catch (e) { return null } }
 
+  /* ---------- every image on a listing ----------
+     Read from /releases/<id> the first time, then remembered in this browser.
+     images.json in the repo says which image is the front, back and record label where Discogs' order is wrong,
+     and can mark a release whose images won't do ("note"). */
+  let imgCache = {};
+  try { imgCache = JSON.parse(store.get('qs-images') || '{}') || {} } catch (e) {}
+  let picks = {}, picksReady = fetch('images.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => picks = j || {});
+  const imgQueue = [], imgWaiters = {}; let imgBusy = false, saveT = 0;
+  function imagesOf(rid) { return imgCache[rid] || null }
+  function wantImages(rid, cb) {
+    if (imgCache[rid]) { cb && cb(imgCache[rid]); return }
+    (imgWaiters[rid] = imgWaiters[rid] || []).push(cb || (() => {}));
+    if (!imgQueue.includes(rid)) imgQueue.push(rid);
+    pumpImages();
+  }
+  function hurryImages(rid, cb) { const i = imgQueue.indexOf(rid); if (i > 0) { imgQueue.splice(i, 1); imgQueue.unshift(rid) } wantImages(rid, cb) }
+  async function pumpImages() {
+    if (imgBusy) return; imgBusy = true;
+    while (imgQueue.length) {
+      const rid = imgQueue.shift();
+      try {
+        const d = await api('/releases/' + rid);
+        imgCache[rid] = (d.images || []).slice(0, 14).map(im => ({ u: im.uri || im.resource_url, s: im.uri150 || im.uri, t: im.type, w: im.width, h: im.height }));
+      } catch (e) { if (e.code === 404) imgCache[rid] = []; }
+      if (imgCache[rid]) { (imgWaiters[rid] || []).forEach(f => f(imgCache[rid])); delete imgWaiters[rid];
+        clearTimeout(saveT); saveT = setTimeout(() => store.set('qs-images', JSON.stringify(imgCache)), 1500) }
+      await sleep(token ? 1100 : 2500);
+    }
+    imgBusy = false;
+  }
+  // which image is which, as positions in the listing: your picks in images.json first, then Discogs' usual order (front, back)
+  function roles(rid) {
+    const list = imgCache[rid] || [], p = picks[rid] || {}, has = k => k in p;
+    return {
+      list, picked: p, note: p.note || '',
+      front: has('front') ? p.front : 0,
+      back: has('back') ? p.back : (list.length ? (list.length > 1 ? 1 : null) : 1),
+      label: has('label') ? p.label : null
+    };
+  }
+
   return {
-    CONFIG, store, api, sleep, fetchAll, cached,
+    CONFIG, store, api, sleep, fetchAll, cached, imagesOf, wantImages, hurryImages, roles, picksReady,
     get token() { return token },
     setToken(t) { token = (t || '').trim(); store.set('qs-token', token) },
     isFamily: it => CONFIG.family.test(it.araw || it.a)

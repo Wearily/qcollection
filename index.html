@@ -146,6 +146,11 @@ button,input{font:inherit;color:inherit}
 #card dt{color:#55553f}
 #card dd{overflow-wrap:anywhere}
 #card dd.mono{font:500 12px/1.5 "IBM Plex Mono",monospace}
+.gal{display:flex;gap:6px;overflow-x:auto;margin:14px -4px 0;padding:2px 4px 4px;scrollbar-width:thin}
+.gal a{flex:none;position:relative;display:block;width:58px;height:58px;border-radius:4px;overflow:hidden;background:rgba(30,30,28,.1);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.gal img{width:100%;height:100%;object-fit:cover;display:block}
+.gal span{position:absolute;left:2px;bottom:2px;padding:0 4px;border-radius:3px;background:rgba(30,30,28,.8);color:#efeee8;font-size:10px;line-height:15px}
+.gal p{margin:0;font-size:12px;color:#55553f}
 .lnk{display:inline-flex;align-items:center;gap:8px;min-height:40px;margin-top:14px;padding:0 18px;border-radius:999px;background:var(--char);color:var(--ivory);font-size:14px;font-weight:500;text-decoration:none}
 .lnk:hover{filter:brightness(1.25)}
 #cShop{background:transparent;color:var(--char);box-shadow:inset 0 0 0 1px rgba(30,30,28,.3);margin-left:6px}
@@ -161,6 +166,7 @@ button,input{font:inherit;color:inherit}
     </div>
     <p class="rated" id="cStars" hidden></p>
     <dl id="cMeta"></dl>
+    <div class="gal" id="cGal" aria-label="Every image on the Discogs listing"></div>
     <a class="lnk" id="cLink" target="_blank" rel="noopener">Open on Discogs ↗</a>
     <a class="lnk" id="cShop" target="_blank" rel="noopener" hidden>Find a copy ↗</a>
   </aside>
@@ -336,7 +342,19 @@ function sleeveCanvas(it,side){
   slvImg.set(key,p);return p;
 }
 function sleeveTex(c){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
-const labelSrcs=it=>[it.cv,localSrc(it)].filter(Boolean);
+// an image on the listing by position: 0 is the main cover; others come from Discogs, or from this repo's images/ folder
+const srcFor=(it,n)=>{if(n==null||n===false)return[];if(n===0)return[coverSrc(it),localSrc(it)].filter(Boolean);const im=(QS.imagesOf(it.r)||[])[n];return[im&&im.u,`images/${it.r}/${n}.jpg`].filter(Boolean)};
+const labelSrcs=it=>{const R=QS.roles(it.r);return R.label!=null?srcFor(it,R.label):[it.cv,localSrc(it)].filter(Boolean)};
+// wait (briefly) for a listing's image list, so picks can be used
+const withImages=(it,fn)=>{let done=0;const go=()=>{if(!done){done=1;fn(QS.roles(it.r))}};QS.picksReady.then(()=>QS.hurryImages(it.r,go));setTimeout(go,6000)};
+const loadFirst=(srcs,cb)=>{const next=()=>{const s=srcs.shift();if(!s)return cb(null);const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';img.onload=()=>cb(img);img.onerror=next;img.src=s};next()};
+// the back cover on the back face
+function dressBack(m){
+  const it=m.userData.it,D=dims(it),mat=m.material[1];if(sleeveOf(it)||m.userData.backed)return;m.userData.backed=1;
+  withImages(it,R=>loadFirst(srcFor(it,R.back),img=>{if(!img)return;const t=new THREE.Texture(img);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.needsUpdate=true;
+    const ia=img.width/img.height,fa=D.d/D.h;if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
+    mat.map=t;mat.color.set(0xffffff);mat.needsUpdate=true}));
+}
 const spineCache=new Map(),frontCache=new Map(),loader=new THREE.TextureLoader();
 const spineTex=it=>{let t=spineCache.get(it.id);if(!t){t=drawSpine(it);spineCache.set(it.id,t)}return t};
 // each spine takes its colour from its cover; worked out quietly in the background and remembered
@@ -362,13 +380,13 @@ function dressFront(m){
     if(ia>fa){tex.repeat.x=fa/ia;tex.offset.x=(1-tex.repeat.x)/2}else if(ia<fa){tex.repeat.y=ia/fa;tex.offset.y=(1-tex.repeat.y)/2}
     mat.map=tex;mat.color.set(m.userData.dim?0x484848:0xffffff);mat.needsUpdate=true};
   if(sleeveOf(it)){if(m.userData.sleeved)return;m.userData.sleeved=1;
-    sleeveCanvas(it,'f').then(c=>put(sleeveTex(c)));
-    sleeveCanvas(it,'b').then(c=>{const b=m.material[1];b.map=sleeveTex(c);b.color.set(0xffffff);b.needsUpdate=true});return}
+    withImages(it,()=>{sleeveCanvas(it,'f').then(c=>put(sleeveTex(c)));
+      sleeveCanvas(it,'b').then(c=>{const b=m.material[1];b.map=sleeveTex(c);b.color.set(0xffffff);b.needsUpdate=true})});return}
   let t=frontCache.get(key);
   if(t){if(t.image)put(t);else t._wait.push(put);return}
   t=new THREE.Texture();t._wait=[put];frontCache.set(key,t);
-  // Discogs first, then this repo's covers folder, then a sleeve drawn from the title
-  const srcs=[coverSrc(it),localSrc(it)].filter(Boolean);
+  // the picked front (normally the main cover) from Discogs, then this repo's copy, then a sleeve drawn from the title
+  const R=QS.roles(it.r),srcs=srcFor(it,R.front);
   const done=img=>{t.image=img;t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.needsUpdate=true;t._wait.forEach(f=>f(t));t._wait=[]};
   const next=()=>{const s=srcs.shift();if(!s){const c=drawSleeve(it,D.d,D.h);done(c.image);return}
     const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';img.onload=()=>done(img);img.onerror=next;img.src=s};
@@ -578,6 +596,14 @@ function open(m){
   it.notes.forEach(([k,v])=>{v=String(v);if(/^notes?$/i.test(k)&&v.includes('//'))noteRows(v).forEach(r=>row(r[0],r[1],r[2]));else row(k,v)});
   $('#cLink').href='https://www.discogs.com/release/'+it.r;
   const sh=$('#cShop');sh.hidden=!W;sh.href='https://www.discogs.com/sell/release/'+it.r;
+  dressBack(m);
+  const gal=$('#cGal');gal.textContent='';gal.append(el('p',null,'Reading the listing’s images from Discogs…'));
+  QS.picksReady.then(()=>QS.hurryImages(it.r,list=>{if(selMesh!==m)return;gal.textContent='';const R=QS.roles(it.r);
+    if(!list.length){gal.append(el('p',null,'No images on this listing.'));return}
+    list.forEach((im,n)=>{const a=el('a');a.href=im.u;a.target='_blank';a.rel='noopener';a.title='Image '+(n+1)+' of '+list.length;
+      const i=el('img');i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=im.s||im.u;a.append(i);
+      const role=sleeveOf(it)&&n===R.label?'Label':n===R.front?'Front':n===R.back?'Back':n===R.label?'Label':'';if(role)a.append(el('span',null,role));gal.append(a)});
+    if(R.note)gal.append(el('p',null,R.note))}));
   $('#card').hidden=false;$('#hint').hidden=true;
 }
 function close(){if(!selMesh)return;selMesh=null;$('#card').hidden=true;goHome()}

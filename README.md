@@ -23,3 +23,17 @@ With a token, the pages can read the Queen folder and your notes, and look up su
 ## Turning on the site
 Settings → Pages → Build and deployment → Source: **Deploy from a branch** → Branch: **main**, folder **/ (root)** → Save.
 The site will be at https://wearily.github.io/qcollection/ about a minute later.
+
+## Which image is which (`images.json`)
+The shelf reads every image on a listing from Discogs. Normally image 1 is the front and image 2 is the back. Where that's wrong, add the release to `images.json`, counting positions from 0 in the listing's order:
+
+```json
+{
+  "1104540": { "front": 0, "back": 1, "label": 2 },
+  "6017769": { "back": null, "note": "No usable back image" }
+}
+```
+
+- `front`, `back`: the picture used on that face of the shelf piece. `null` means none fits: the front gets a drawn sleeve and the back stays plain.
+- `label`: the record label, shown through the hole of a company sleeve.
+- `note`: why, shown under the images in the card.
