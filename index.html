@@ -379,7 +379,25 @@ const loadFirst=(srcs,cb)=>{const next=()=>{const s=srcs.shift();if(!s)return cb
 // A CD's back insert usually carries both spines: 151 × 118 mm with a 6.5 mm spine each side.
 // Scans that wide give the real printed spine (the right strip reads top to bottom, as the shelf's do) and the back panel between.
 const TRAY_SPINE=6.5/151;
-const isTray=img=>{const a=img.width/img.height;return a>1.23&&a<1.4};
+const isTray=img=>{const a=img.width/img.height;return a>1.2&&a<1.42};
+// Finds the spines on a tray-card scan: skips a plain scan border, then looks for the fold (a sharp change
+// between columns) where a spine can be, 2.5–8% in from each edge. Returns fractions, or null when there's
+// no clear fold or the strip carries no printing, so a scan without spines is never mistaken for one.
+function trayCuts(img){
+  const W=400,H=Math.max(40,Math.round(400*img.height/img.width)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(img,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data,col=[],varc=[];
+  for(let i=0;i<W;i++){let r=0,g=0,b=0,l=0,l2=0;for(let y=0;y<H;y++){const o=(y*W+i)*4,L=.3*d[o]+.59*d[o+1]+.11*d[o+2];r+=d[o];g+=d[o+1];b+=d[o+2];l+=L;l2+=L*L}
+    col.push([r/H,g/H,b/H]);const m=l/H;varc.push(Math.sqrt(Math.max(0,l2/H-m*m)))}
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),avg=(i0,i1)=>{const m=[0,0,0];for(let i=i0;i<i1;i++){m[0]+=col[i][0];m[1]+=col[i][1];m[2]+=col[i][2]}return m.map(v=>v/(i1-i0))};
+  const plain=i=>varc[i]<6;
+  const side=dir=>{let e=dir>0?0:W-1;const lim=Math.round(W*.03);let n=0;while(n<lim&&plain(e)){e+=dir;n++}      // scan border
+    let best=0,at=-1;for(let k=Math.round(W*.025);k<=Math.round(W*.08);k++){const f=e+dir*k;if(f<4||f>W-5)continue;const sc=dist(avg(f-3,f),avg(f+1,f+4));if(sc>best){best=sc;at=f}}
+    if(best<28||at<0)return null;const a0=Math.min(e,at),a1=Math.max(e,at)+1;let v=0;for(let i=a0;i<a1;i++)v+=varc[i];if(v/(a1-a0)<10)return null;
+    let ed=0,cnt=0;for(let i=a0;i<a1;i++)for(let y=1;y<H;y++){const o=(y*W+i)*4,p=((y-1)*W+i)*4;ed+=Math.abs(d[o]-d[p])+Math.abs(d[o+1]-d[p+1])+Math.abs(d[o+2]-d[p+2]);cnt++}if(ed/cnt<9)return null;
+    return{edge:e/W,fold:at/W}};
+  const R=side(-1);if(!R)return null;const L=side(1);
+  return{spine:[R.fold+.004,R.edge],panel:[L?L.fold+.004:(1-R.edge)+(R.edge-R.fold),R.fold-.004]};
+}
 function crop(img,x0,x1){const w=Math.max(1,Math.round((x1-x0)*img.width)),c=document.createElement('canvas');c.width=w;c.height=img.height;c.getContext('2d').drawImage(img,Math.round(x0*img.width),0,w,img.height,0,0,w,img.height);return c}
 const texOf=src=>{const t=src.tagName==='CANVAS'?new THREE.CanvasTexture(src):new THREE.Texture(src);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.needsUpdate=true;return t};
 // the back cover on the back face (and, for a CD, its real spine)
@@ -387,7 +405,7 @@ function dressBack(m){
   const it=m.userData.it,D=dims(it),mat=m.material[1];if(sleeveOf(it)||m.userData.backed)return;m.userData.backed=1;
   withImages(it,R=>loadFirst(srcFor(it,R.back),img=>{if(!img)return;
     let face=img;
-    if(it.k==='cd'&&isTray(img)){try{face=crop(img,TRAY_SPINE,1-TRAY_SPINE);const sp=m.material[4];sp.map=texOf(crop(img,1-TRAY_SPINE,1));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}catch(e){face=img}}
+    if(it.k==='cd'&&isTray(img)&&R.picked.spine!==false){try{const T=trayCuts(img);if(T){face=crop(img,T.panel[0],T.panel[1]);const sp=m.material[4];sp.map=texOf(crop(img,T.spine[0],T.spine[1]));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}}catch(e){face=img}}
     const t=texOf(face),ia=(face.width)/(face.height),fa=D.d/D.h;
     if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
     mat.map=t;mat.color.set(0xffffff);mat.needsUpdate=true}));
@@ -440,10 +458,24 @@ function recolour(r){
   [...data.col,...data.want].forEach(it=>{if(it.r!==r)return;const t=spineCache.get(it.id);if(t){const n=drawSpine(it);t.image=n.image;t.needsUpdate=true;n.dispose()}});
   meshes.forEach(m=>{const it=m.userData.it;if(it.r!==r||sleeveOf(it))return;const bg=colOf(it),M=m.material;if(!M[0].map)M[0].color.set(bg).convertSRGBToLinear();M[1].color.set(shade(bg,.7)).convertSRGBToLinear();if(M[2].userData.own)M[2].color.set(shade(bg,.62)).convertSRGBToLinear()});
 }
+
+// A standard jewel case: 14.2 × 12.5 cm with the black hinge down its left side and a 12 cm square booklet beside it.
+// CD singles (no hinge strip) keep the scan filling the front.
+const isCdSingle=it=>/\bSingle\b|Maxi|\bEP\b|\bMini\b/i.test(it.f);
+function jewelFront(img){
+  const W=568,H=500,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  x.fillStyle='#1b1c20';x.fillRect(0,0,W,H);
+  const hw=W*.075,g=x.createLinearGradient(0,0,hw,0);g.addColorStop(0,'#0c0c0e');g.addColorStop(.55,'#2a2b30');g.addColorStop(1,'#111214');x.fillStyle=g;x.fillRect(0,0,hw,H);
+  x.fillStyle='rgba(255,255,255,.08)';for(let y=H*.08;y<H*.92;y+=H*.07)x.fillRect(hw*.35,y,hw*.3,H*.035);
+  const bx=W*.11,bw=W*.845,bh=H*.96,by=(H-bh)/2,s=Math.min(bw/img.width,bh/img.height),dw=img.width*s,dh=img.height*s;
+  x.drawImage(img,bx+(bw-dw)/2,by+(bh-dh)/2,dw,dh);
+  const sh=x.createLinearGradient(0,0,W,H);sh.addColorStop(0,'rgba(255,255,255,.10)');sh.addColorStop(.35,'rgba(255,255,255,0)');sh.addColorStop(1,'rgba(255,255,255,.04)');x.fillStyle=sh;x.fillRect(0,0,W,H);
+  return c;
+}
 // show the cover art on the front face, cropped to fill it like a printed sleeve
 function dressFront(m){
   const it=m.userData.it,D=dims(it),mat=m.material[0];if(mat.map)return;
-  const key='c'+it.r,put=tex=>{const im=tex.image,ia=im.width/im.height,fa=D.d/D.h;tex.repeat.set(1,1);tex.offset.set(0,0);
+  const key='c'+it.r,put=tex=>{if(it.k==='cd'&&!isCdSingle(it)&&tex.image&&tex.image.tagName!=='CANVAS'){try{const j=new THREE.CanvasTexture(jewelFront(tex.image));j.encoding=THREE.sRGBEncoding;j.anisotropy=8;tex=j}catch(e){}}const im=tex.image,ia=im.width/im.height,fa=D.d/D.h;tex.repeat.set(1,1);tex.offset.set(0,0);
     if(ia>fa){tex.repeat.x=fa/ia;tex.offset.x=(1-tex.repeat.x)/2}else if(ia<fa){tex.repeat.y=ia/fa;tex.offset.y=(1-tex.repeat.y)/2}
     mat.map=tex;mat.color.set(m.userData.dim?0x484848:0xffffff);mat.needsUpdate=true};
   if(sleeveOf(it)){if(m.userData.sleeved)return;m.userData.sleeved=1;
