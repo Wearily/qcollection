@@ -315,7 +315,7 @@ async function fillNew(){
 async function start(){
   await loadSupp();prepare();draw();
   fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(d=>{if(d&&d.rates&&d.rates.GBP){gbp=d.rates.GBP;store.set('qs-gbp',String(gbp));draw()}}).catch(()=>{});
-  try{data=await QS.fetchAll(s=>status(s));status('Live from Discogs · '+when(data.at));prepare();draw();fillNew()}
+  try{const had=!!data.at;data=await QS.fetchAll(s=>status(s));status((data.changed||!had?'Live from Discogs · ':'Up to date with Discogs · ')+when(data.at));if(data.changed||!had){prepare();draw()}fillNew()}
   catch(e){status(data.at?`${e.message} Showing your saved copy from ${when(data.at)}.`:e.message,true);if(!data.at)$('#msg').textContent=e.message}
 }
 $('#tokB').textContent=QS.token?'Token saved':'Add Discogs token';

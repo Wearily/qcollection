@@ -123,7 +123,7 @@ button,input{font:inherit;color:inherit}
   <div id="empty" hidden>Nothing on this shelf. Try another filter.</div>
   <div id="plates"></div>
   <div id="tip"></div>
-  <p id="hint">Click any spine to pull it out · scroll to zoom</p>
+  <p id="hint">Click any spine to pull it out · ← → flips it · scroll to zoom</p>
 
 <style>
 #card{position:absolute;z-index:4;right:16px;top:16px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:var(--sage);color:var(--char);border-radius:16px;padding:20px 22px 20px;box-shadow:0 24px 60px rgba(0,0,0,.25);animation:rise .3s ease-out}
@@ -153,6 +153,8 @@ button,input{font:inherit;color:inherit}
 .gal p{margin:0;font-size:12px;color:#55553f}
 .lnk{display:inline-flex;align-items:center;gap:8px;min-height:40px;margin-top:14px;padding:0 18px;border-radius:999px;background:var(--char);color:var(--ivory);font-size:14px;font-weight:500;text-decoration:none}
 .lnk:hover{filter:brightness(1.25)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}.acts .lnk{margin-top:0}
+.flipb{min-height:40px;padding:0 16px;border-radius:999px;border:0;box-shadow:inset 0 0 0 1px rgba(30,30,28,.3);background:transparent;color:var(--char);font-size:14px;font-weight:500;cursor:pointer}.flipb:hover{box-shadow:inset 0 0 0 1.5px var(--char)}
 #cShop{background:transparent;color:var(--char);box-shadow:inset 0 0 0 1px rgba(30,30,28,.3);margin-left:6px}
 .chip.own{background:var(--char);color:var(--ivory);border-color:var(--char)}
 .rated{margin:12px 0 0;font-size:18px;letter-spacing:2px}.rated s{text-decoration:none;opacity:.22}
@@ -167,7 +169,8 @@ button,input{font:inherit;color:inherit}
     <p class="rated" id="cStars" hidden></p>
     <dl id="cMeta"></dl>
     <div class="gal" id="cGal" aria-label="Every image on the Discogs listing"></div>
-    <a class="lnk" id="cLink" target="_blank" rel="noopener">Open on Discogs ↗</a>
+    <div class="acts"><button type="button" class="flipb" id="cFlip" aria-pressed="false" title="Or press ← →">Flip over</button>
+    <a class="lnk" id="cLink" target="_blank" rel="noopener">Open on Discogs ↗</a></div>
     <a class="lnk" id="cShop" target="_blank" rel="noopener" hidden>Find a copy ↗</a>
   </aside>
 </main>
@@ -200,6 +203,7 @@ const KIND={
   twelve:{name:'12-inch single',group:'12-inch singles',h:1.26,d:1.26,t:.042,per:.02,edge:'paper',rough:.86},
   seven:{name:'7-inch single',group:'7-inch singles',h:.73,d:.73,t:.036,per:.015,edge:'paper',rough:.86},
   cd:{name:'CD',group:'CDs',h:.5,d:.57,t:.066,per:.034,edge:'jewel',rough:.22},
+  cdsleeve:{name:'CD in card sleeve',group:'CDs',h:.5,d:.5,t:.034,per:.016,edge:'paper',rough:.82},
   dvd:{name:'DVD',group:'DVD and Blu-ray',h:.76,d:.54,t:.06,per:.014,edge:'dvd',rough:.42},
   bluray:{name:'Blu-ray',group:'DVD and Blu-ray',h:.68,d:.54,t:.055,per:.012,edge:'bluray',rough:.42},
   tape:{name:'Cassette',group:'Cassettes and VHS',h:.44,d:.28,t:.068,per:.06,edge:'jewel',rough:.22},
@@ -207,14 +211,17 @@ const KIND={
   box:{name:'Box set',group:'Box sets',edge:'paper',rough:.7}
 };
 const GROUPS=['LPs','12-inch singles','7-inch singles','CDs','DVD and Blu-ray','Cassettes and VHS','Box sets'];
-const FILTERS=[['all','Everything'],['vinyl','Vinyl',['lp','twelve','seven']],['cd','CDs',['cd']],['video','DVD and Blu-ray',['dvd','bluray']],['tape','Cassettes and VHS',['tape','vhs']],['box','Box sets',['box']]];
+const FILTERS=[['all','Everything'],['vinyl','Vinyl',['lp','twelve','seven']],['cd','CDs',['cd','cdsleeve']],['video','DVD and Blu-ray',['dvd','bluray']],['tape','Cassettes and VHS',['tape','vhs']],['box','Box sets',['box']]];
 const SORTS=[['format','Format'],['year','Year released'],['added','Date added'],['artist','Artist'],['colour','Spine colour'],['price','Price paid']];
+// the wantlist is organised by the values typed into supplementary.csv, like the old sheet
+const SORTS_W=[['era','Album era'],['series','Series'],['country','Country'],['est','My price estimate'],['format','Format'],['year','Year released'],['added','Date added'],['colour','Spine colour']];
+const sortList=()=>tab==='wantlist'?SORTS_W:SORTS;
 function dims(it){
   const K=KIND[it.k],n=Math.max(1,it.n||1);
   if(it.k==='box'){const parts=it.f.split('+').length;return{h:it.vb?1.3:.64,d:it.vb?1.3:.64,t:Math.min(.34,.15+parts*.025)}}
   return{h:K.h,d:K.d,t:K.t+(n-1)*K.per};
 }
-function kindName(it){if(it.k==='dvd'&&/DVD-Audio|DVD-A\b/.test(it.f))return 'DVD-Audio';const n=it.n>1?it.n+' × ':'';return it.k==='box'?'Box set':n+KIND[it.k].name}
+function kindName(it){if(it.k==='cdsleeve')return(it.n>1?it.n+' × ':'')+(/mini[- ]?lp/i.test(it.f)?'Mini-LP CD':'CD in card sleeve');if(it.k==='dvd'&&/DVD-Audio|DVD-A\b/.test(it.f))return 'DVD-Audio';const n=it.n>1?it.n+' × ':'';return it.k==='box'?'Box set':n+KIND[it.k].name}
 
 /* ---------- reading Discogs: see discogs.js ---------- */
 const CFG=QS.CONFIG;
@@ -297,7 +304,9 @@ function drawSpine(it){
     vtext(x,it.a,AFONT,w*.46,w/2,h*a[0],h*a[1],fg,.12,{upper:1,lines:1,w:w*.8});
     x.fillStyle=fg;x.globalAlpha=.55;x.beginPath();x.arc(w/2,h*(a[1]+t[0])/2,Math.max(1.5,w*.05),0,7);x.fill();x.globalAlpha=1;
     vtext(x,it.t,tf,w*(bigCaps?.66:.6),w/2,h*t[0],h*t[1],fg,bigCaps?.03:0,{upper:bigCaps,w:w*.86});
-    x.globalAlpha=.72;vtext(x,it.c.split(',')[0],MONO,w*.3,w/2,h*cn[0],h*cn[1],fg,0,{lines:1,w:w*.6});x.globalAlpha=1;
+    const pe=String(it.id)[0]==='w'?est(it):null;
+    if(pe!=null){x.fillStyle=heat(pe);x.fillRect(w*.08,h*(cn[0]-.005),w*.84,h*(cn[1]-cn[0]+.01));vtext(x,'$'+Math.round(pe),'700 X Inter,sans-serif',w*.36,w/2,h*cn[0],h*cn[1],'#1d1b19',0,{lines:1,w:w*.7})}
+    else{x.globalAlpha=.72;vtext(x,it.c.split(',')[0],MONO,w*.3,w/2,h*cn[0],h*cn[1],fg,0,{lines:1,w:w*.6});x.globalAlpha=1}
   }
   grain(x,w,h,k==='cd'?6:12);
   const g=x.createLinearGradient(0,0,w,0);g.addColorStop(0,'rgba(0,0,0,.28)');g.addColorStop(.25,'rgba(255,255,255,.06)');g.addColorStop(.55,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(0,0,0,.3)');x.fillStyle=g;x.fillRect(0,0,w,h);
@@ -318,12 +327,14 @@ function drawSleeve(it,fw,fh){
 }
 /* ---------- company sleeves: EMI and Elektra singles that came in the label's own sleeve ---------- */
 const SLV={emi:{f:'sleeves/emi-front.png',b:'sleeves/emi-back.png',col:'#c2363e',hf:[.501,.523,.228],hb:[.502,.525,.228]},
-  elektra:{f:'sleeves/elektra.png',b:'sleeves/elektra.png',col:'#8c9048',hf:[.478,.491,.238],hb:[.478,.491,.238]}};
+  elektra:{f:'sleeves/elektra.png',b:'sleeves/elektra.png',col:'#8c9048',hf:[.478,.491,.238],hb:[.478,.491,.238]},
+  plain:{col:'#ece8de',hf:[.5,.5,.205],hb:[.5,.5,.205]}};
 function sleeveOf(it){
   if(!it||it.k!=='seven')return null;const N=it.notes||[];
   const cond=it.sc||(N.find(n=>/sleeve/i.test(n[0]))||[])[1]||'',note=[it.no,...N.filter(n=>/note/i.test(n[0])).map(n=>n[1])].filter(Boolean).join(' ');
-  if(!/company|generic/i.test(cond)&&!/company sleeve|generic\s+(\w+\s+)?sleeve/i.test(note))return null;
-  return/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':null;
+  if(/company|generic/i.test(cond)||/company sleeve|generic\s+(\w+\s+)?sleeve/i.test(note))return/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':null;
+  // singles that came with no sleeve sit in a plain white paper one
+  return/no cover|no sleeve/i.test(cond)||/^no (sleeve|cover)\b/i.test(note.trim())?'plain':null;
 }
 const slvImg=new Map();
 const loadImg=(src,cors)=>new Promise(res=>{if(!src)return res(null);const i=new Image();if(cors)i.crossOrigin='anonymous';i.referrerPolicy='no-referrer';i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src});
@@ -331,7 +342,7 @@ async function firstImg(list){for(const s of list){const i=await loadImg(s,true)
 // the sleeve, with a black record behind it and the record's label showing through the hole
 function sleeveCanvas(it,side){
   const key=it.r+side;if(slvImg.has(key))return slvImg.get(key);
-  const p=(async()=>{const S=SLV[sleeveOf(it)],sl=await loadImg(side==='b'?S.b:S.f),W=512,H=sl?Math.round(W*sl.height/sl.width):W;
+  const p=(async()=>{const S=SLV[sleeveOf(it)],sl=S.f?await loadImg(side==='b'?S.b:S.f):plainSleeve(),W=512,H=sl?Math.round(W*sl.height/sl.width):W;
     const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),[hx,hy,hr]=side==='b'?S.hb:S.hf,cx=hx*W,cy=hy*H,R=hr*W;
     x.fillStyle='#121212';x.fillRect(0,0,W,H);x.strokeStyle='rgba(255,255,255,.07)';x.lineWidth=1;for(let r=R*1.12;r<W*.75;r+=2.6){x.beginPath();x.arc(cx,cy,r,0,7);x.stroke()}
     const lab=side==='b'?null:await firstImg(labelSrcs(it));
@@ -340,6 +351,17 @@ function sleeveCanvas(it,side){
     else{x.fillStyle=side==='b'?'#d9d2c3':'#e8e1d0';x.fillRect(cx-R*1.1,cy-R*1.1,R*2.2,R*2.2);x.fillStyle='#121212';x.beginPath();x.arc(cx,cy,R*.09,0,7);x.fill()}
     x.restore();if(sl)x.drawImage(sl,0,0,W,H);return c})();
   slvImg.set(key,p);return p;
+}
+// a plain white paper sleeve: centre hole and a thumb cut, both see-through
+let plainC=null;
+function plainSleeve(){
+  if(plainC)return plainC;const W=512,c=document.createElement('canvas');c.width=c.height=W;const x=c.getContext('2d'),r=rng(77);
+  const g=x.createLinearGradient(0,0,W,W);g.addColorStop(0,'#f6f3ec');g.addColorStop(1,'#e6e1d6');x.fillStyle=g;x.fillRect(0,0,W,W);
+  x.lineWidth=.7;for(let i=0;i<1400;i++){const px=r()*W,py=r()*W,a=r()*Math.PI,l=3+r()*8;x.strokeStyle=`rgba(120,100,70,${.03+r()*.05})`;x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(a)*l,py+Math.sin(a)*l);x.stroke()}
+  x.strokeStyle='rgba(90,80,60,.12)';x.lineWidth=2;x.strokeRect(6,6,W-12,W-12);
+  x.globalCompositeOperation='destination-out';x.beginPath();x.arc(W/2,W/2,W*.205,0,7);x.fill();x.beginPath();x.arc(W/2,0,W*.09,0,Math.PI);x.fill();
+  x.globalCompositeOperation='source-over';x.strokeStyle='rgba(90,80,60,.25)';x.lineWidth=1.5;x.beginPath();x.arc(W/2,W/2,W*.205,0,7);x.stroke();
+  return plainC=c;
 }
 function sleeveTex(c){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
 // an image on the listing by position: 0 is the main cover; others come from Discogs, or from this repo's images/ folder
@@ -426,7 +448,11 @@ const EDGE={jewel:new THREE.MeshStandardMaterial({color:0x3a3c42,roughness:.12,m
 const Box=THREE.RoundedBoxGeometry?(w,h,d,r)=>new THREE.RoundedBoxGeometry(w,h,d,2,r):(w,h,d)=>new THREE.BoxGeometry(w,h,d);
 
 let all=[],items=[],group=null,meshes=[],hovered=null,selMesh=null,view=null,plates=[],home=null,anim=null,lastAsp=0;
-let sortBy='format',filt='all',query='';
+let sortBy='format',filt='all',query='',needOnly=false;const sorts={collection:'format',wantlist:'era'};
+let supp=new Map();const sv=(it,f)=>(supp.get(it.r)||{})[f]||'';const est=it=>{const v=parseFloat(sv(it,'Adrian Price Est'));return v>0?v:null};
+let gbp=+(QS.store.get('qs-gbp')||0)||0.767;
+// the sheet's colour scale: green when cheap, white around $25, red from $100
+const heat=v=>{const g=[87,187,138],w=[255,255,255],r=[230,124,115];let a,b,t;if(v<=25){a=g;b=w;t=Math.max(0,v)/25}else{a=w;b=r;t=Math.min(1,(v-25)/75)}return'rgb('+a.map((x,i)=>Math.round(x+(b[i]-x)*t)).join(',')+')'};
 let data={col:[],want:[],at:0},tab='collection',family=true,status='',statusWarn=false;
 function pickAll(){const src=tab==='wantlist'?data.want:data.col;all=family?src.filter(QS.isFamily):src.slice()}
 const DEPTH=1.5,GAP=.008,LEAN=-.09;
@@ -434,13 +460,21 @@ function dispose(o){o.traverse(n=>{if(n.geometry)n.geometry.dispose();(Array.isA
 
 /* ---------- arranging ---------- */
 function groups(){
-  const F=FILTERS.find(f=>f[0]===filt),list=F&&F[2]?all.filter(it=>F[2].includes(it.k)):all.slice();
+  const F=FILTERS.find(f=>f[0]===filt),W=tab==='wantlist';let list=F&&F[2]?all.filter(it=>F[2].includes(it.k)):all.slice();
+  if(W&&needOnly)list=list.filter(it=>!supp.has(it.r));
   const byYear=(p,q)=>(p.y||9999)-(q.y||9999)||p.t.localeCompare(q.t);
   if(sortBy==='format')return GROUPS.map(g=>({label:g,items:list.filter(it=>KIND[it.k].group===g).sort(byYear)}));
   if(sortBy==='year'){const dec=it=>it.y?Math.floor(it.y/10)*10+'s':'Year unknown';return[...new Set(list.map(dec))].sort().map(g=>({label:g,items:list.filter(it=>dec(it)===g).sort(byYear)}))}
   if(sortBy==='added'){const yr=it=>'Added '+it.d.slice(0,4);return[...new Set(list.map(yr))].sort().reverse().map(g=>({label:g,items:list.filter(it=>yr(it)===g).sort((p,q)=>q.d.localeCompare(p.d))}))}
   if(sortBy==='artist'){const who=it=>/^Queen/.test(it.a)?'Queen':/Freddie/.test(it.a)?'Freddie Mercury':/Brian May/.test(it.a)?'Brian May':/Roger Taylor|The Cross/.test(it.a)?'Roger Taylor and The Cross':it.a;
     return['Queen','Freddie Mercury','Brian May','Roger Taylor and The Cross',...new Set(list.map(who))].filter((g,i,a)=>a.indexOf(g)===i).map(g=>({label:g,items:list.filter(it=>who(it)===g).sort(byYear)}))}
+  if(W&&sortBy==='era'){const era=it=>sv(it,'Album Era')||'Era not set',first={};list.forEach(it=>{const e=era(it),y=it.y||9999;if(!(e in first)||y<first[e])first[e]=y});
+    return Object.keys(first).sort((a,b)=>(a==='Era not set')-(b==='Era not set')||first[a]-first[b]||a.localeCompare(b)).map(g=>({label:g,items:list.filter(it=>era(it)===g).sort(byYear)}))}
+  if(W&&sortBy==='series'){const ser=it=>sv(it,'(Series)')||'No series';return[...new Set(list.map(ser))].sort((a,b)=>(a==='No series')-(b==='No series')||a.localeCompare(b)).map(g=>({label:g,items:list.filter(it=>ser(it)===g).sort(byYear)}))}
+  if(W&&sortBy==='country'){const c=it=>sv(it,'Country')||'Country not set',n={};list.forEach(it=>n[c(it)]=(n[c(it)]||0)+1);
+    return Object.keys(n).sort((a,b)=>(a==='Country not set')-(b==='Country not set')||n[b]-n[a]||a.localeCompare(b)).map(g=>({label:g,items:list.filter(it=>c(it)===g).sort(byYear)}))}
+  if(W&&sortBy==='est'){const band=it=>{const v=est(it);return v==null?'No estimate':v>=100?'$100 and up':v>=25?'$25 to $100':'Under $25'};
+    return['$100 and up','$25 to $100','Under $25','No estimate'].map(g=>({label:g,items:list.filter(it=>band(it)===g).sort((p,q)=>(est(q)||0)-(est(p)||0))}))}
   if(sortBy==='price'){const band=it=>it.p==null?'No price noted':it.p>=25?'$25 and up':it.p>=10?'$10 to $25':'Under $10';
     return['$25 and up','$10 to $25','Under $10','No price noted'].map(g=>({label:g,items:list.filter(it=>band(it)===g).sort((p,q)=>(q.p||0)-(p.p||0))}))}
   return[{label:null,items:list.sort((p,q)=>hue(colOf(p))-hue(colOf(q))||p.t.localeCompare(q.t))}];
@@ -474,7 +508,9 @@ function build(){
   const seq=[];let shown=0;
   groups().forEach(g=>{if(!g.items.length)return;shown+=g.items.length;if(seq.length)seq.push({end:true,w:.2,hh:.6});
     // each section opens with its newest arrival standing face out
-    const star=g.items.length>=5?g.items.reduce((a,b)=>b.d>a.d?b:a):null,ents=[];
+    // the wantlist's sections open with their most expensive want instead
+    const W=tab==='wantlist',top=(a,b)=>W&&(est(b)||0)!==(est(a)||0)?((est(b)||0)>(est(a)||0)?b:a):(b.d>a.d?b:a);
+    const star=g.items.length>=5?g.items.reduce(top):null,ents=[];
     if(star)ents.push({it:star,face:true,w:dims(star).d+.1,hh:dims(star).h});
     g.items.forEach(it=>{if(it!==star){const D=dims(it);ents.push({it,w:D.t+GAP,hh:D.h})}});
     if(g.label)ents[0].label={text:g.label,count:g.items.length};seq.push(...ents)});
@@ -582,10 +618,10 @@ function noteRows(s){
   const p=s.split('//').map(v=>v.trim());return[['Includes',p[0]],['Runout',p[1],1],['Notes',p.slice(2).join(' · ')]].filter(r=>!bad(r[1]));
 }
 function open(m){
-  if(!m)return;selMesh=m;const it=m.userData.it,W=tab==='wantlist';dressFront(m);flyTo(m);
+  if(!m)return;if(selMesh&&selMesh!==m)selMesh.userData.ft=0;selMesh=m;const it=m.userData.it,W=tab==='wantlist';dressFront(m);flyTo(m);
   const cov=$('#cCov');cov.textContent=it.t;const c=colOf(it);cov.style.background=c;cov.style.color=inkOn(c);
   {const i=el('img');i.alt='Cover of '+it.t;i.referrerPolicy='no-referrer';let tr=0;i.onerror=()=>{if(!tr++&&it.cv)i.src=localSrc(it);else i.remove()};i.onload=()=>{cov.firstChild.nodeType===3&&cov.firstChild.remove()};i.src=it.cv||localSrc(it);cov.append(i)}
-  if(sleeveOf(it))sleeveCanvas(it,'f').then(c=>{if(selMesh!==m)return;const k=document.createElement('canvas');k.width=c.width;k.height=c.height;k.getContext('2d').drawImage(c,0,0);k.style.cssText='position:absolute;inset:0;width:100%;height:100%';cov.style.position='relative';k.setAttribute('role','img');k.setAttribute('aria-label',SLV[sleeveOf(it)]===SLV.emi?'EMI company sleeve':'Elektra company sleeve');cov.textContent='';cov.append(k)});
+  if(sleeveOf(it))sleeveCanvas(it,'f').then(c=>{if(selMesh!==m)return;const k=document.createElement('canvas');k.width=c.width;k.height=c.height;k.getContext('2d').drawImage(c,0,0);k.style.cssText='position:absolute;inset:0;width:100%;height:100%';cov.style.position='relative';k.setAttribute('role','img');k.setAttribute('aria-label',{emi:'EMI company sleeve',elektra:'Elektra company sleeve',plain:'Plain white paper sleeve'}[sleeveOf(it)]);cov.textContent='';cov.append(k)});
   const eb=$('#cEb');eb.textContent='';eb.append(el('span','chip',kindName(it)));if(it.y)eb.append(el('span','chip',String(it.y)));
   if(W){const have=data.col.some(x=>x.r===it.r),other=!have&&it.m&&data.col.some(x=>x.m===it.m);if(have||other)eb.append(el('span','chip own',have?'Already in your collection':'You own another pressing'))}
   $('#cTitle').textContent=it.t;$('#cBy').textContent=it.a;
@@ -593,6 +629,9 @@ function open(m){
   const dl=$('#cMeta');dl.textContent='';
   const row=(k,v,mono)=>{if(!v)return;const dd=el('dd',mono?'mono':null,v);dl.append(el('dt',null,k),dd)};
   row('Format',it.f);row('Label',it.l);row('Catalogue',it.c,1);row('Released',it.y?String(it.y):'Not given');row(W?'Wanted since':'Added',fmtDate(it.d));
+  if(W){const dp=parseFloat(sv(it,'Discogs Recommended Price (USD)')),e=est(it),usd=v=>'$'+v.toFixed(2);
+    if(!supp.has(it.r))row('My values','Not added yet. Fill them in on the wantlist sheet.');
+    row('Country',sv(it,'Country'));row('Discogs VG+',dp>0?usd(dp):'');row('My estimate',e!=null?usd(e)+' · £'+(e*gbp).toFixed(2):'');row('Series',sv(it,'(Series)'));row('Album era',sv(it,'Album Era'))}
   it.notes.forEach(([k,v])=>{v=String(v);if(/^notes?$/i.test(k)&&v.includes('//'))noteRows(v).forEach(r=>row(r[0],r[1],r[2]));else row(k,v)});
   $('#cLink').href='https://www.discogs.com/release/'+it.r;
   const sh=$('#cShop');sh.hidden=!W;sh.href='https://www.discogs.com/sell/release/'+it.r;
@@ -604,14 +643,18 @@ function open(m){
       const i=el('img');i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=im.s||im.u;a.append(i);
       const role=sleeveOf(it)&&n===R.label?'Label':n===R.front?'Front':n===R.back?'Back':n===R.label?'Label':'';if(role)a.append(el('span',null,role));gal.append(a)});
     if(R.note)gal.append(el('p',null,R.note))}));
+  $('#cFlip').textContent='Flip over';$('#cFlip').setAttribute('aria-pressed','false');$('#cFlip').onclick=()=>flip(1);
   $('#card').hidden=false;$('#hint').hidden=true;
 }
-function close(){if(!selMesh)return;selMesh=null;$('#card').hidden=true;goHome()}
+// turn the pulled-out piece over to its back, and back again
+function flip(dir){if(!selMesh)return;const u=selMesh.userData;u.ft=(u.ft||0)+dir*Math.PI;if(reduce)u.fa=u.ft;
+  const back=Math.round(u.ft/Math.PI)%2!==0;$('#cFlip').textContent=back?'Show the front':'Flip over';$('#cFlip').setAttribute('aria-pressed',back)}
+function close(){if(!selMesh)return;selMesh.userData.ft=0;selMesh=null;$('#card').hidden=true;goHome()}
 $('#x').onclick=close;
 
 /* ---------- search ---------- */
 const qi=$('#q'),res=$('#res');let found=[],act=-1;
-const hay=it=>it._h||(it._h=[it.t,it.a,it.l,it.c,it.f,it.y,...it.notes.map(n=>n[1]),kindName(it)].join(' ').toLowerCase());
+const hay=it=>it._h||(it._h=[it.t,it.a,it.l,it.c,it.f,it.y,...it.notes.map(n=>n[1]),kindName(it),...(String(it.id)[0]==='w'?QS.SUPP_FIELDS.map(f=>sv(it,f)):[])].join(' ').toLowerCase());
 function applySearch(){
   const terms=query.toLowerCase().split(/\s+/).filter(Boolean);
   found=terms.length?all.filter(it=>terms.every(t=>hay(it).includes(t))):[];const set=new Set(found);
@@ -640,6 +683,7 @@ function stat(){
   if(query.trim())s=`${found.length} ${found.length===1?'match':'matches'} for “${query.trim()}”`;
   else if(filt!=='all')s=`${items.length} ${F[1].toLowerCase()} of ${all.length} pieces`;
   else s=`${all.length} ${tab==='wantlist'?'wanted':'pieces'}`+(ys.length?` · ${Math.min(...ys)}–${Math.max(...ys)}`:'');
+  if(tab==='wantlist'&&!query.trim()){const t=items.reduce((a,it)=>a+(est(it)||0),0);if(t)s+=' · est. $'+Math.round(t).toLocaleString()}
   if(status)s+=' · '+status;
   const st=$('#stat');st.textContent=s;st.classList.toggle('warn',statusWarn);
   const fam=l=>family?l.filter(QS.isFamily).length:l.length;$('#nC').textContent=fam(data.col);$('#nW').textContent=fam(data.want);
@@ -648,16 +692,17 @@ function note(s){if(!$('#loading').hidden)$('#loading').textContent=s;else{const
 
 /* ---------- arrange and filter menu ---------- */
 const menu=$('#sortMenu'),sb=$('#sortBtn');
-function save(){store.set('queen-shelf-view',JSON.stringify({sortBy,filt,family}))}
+function save(){sorts[tab]=sortBy;store.set('queen-shelf-view',JSON.stringify({sorts,filt,family}))}
 function openMenu(){menu.textContent='';
   const sec=(title,list,cur,set,count)=>{menu.append(el('div','mh',title));list.forEach(([v,n,ks])=>{const b=el('button',null,n);b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',v===cur);
     if(count)b.append(el('small',null,String(ks?all.filter(it=>ks.includes(it.k)).length:all.length)));b.onclick=()=>{set(v);save();closeMenu(true);build()};menu.append(b)})};
   const hasPrice=all.some(it=>it.p!=null);
-  sec('Arrange by',SORTS.filter(s=>s[0]!=='price'||hasPrice),sortBy,v=>sortBy=v);menu.append(el('div','gap'));sec('Show',FILTERS,filt,v=>filt=v,1);
+  sec('Arrange by',sortList().filter(s=>s[0]!=='price'||hasPrice),sortBy,v=>sortBy=v);menu.append(el('div','gap'));sec('Show',FILTERS,filt,v=>filt=v,1);
   menu.append(el('div','gap'),el('div','mh','Discogs'));
   const act=(n,fn,check)=>{const b=el('button',null,n);b.setAttribute('role',check==null?'menuitem':'menuitemcheckbox');if(check!=null)b.setAttribute('aria-checked',check);b.onclick=()=>{closeMenu(true);fn()};menu.append(b)};
   act('Only Queen and solo releases',()=>{family=!family;save();pickAll();build();wantColours(all)},family);
-  act('Refresh from Discogs',refresh);act(QS.token?'Change Discogs token…':'Add Discogs token…',openTok);
+  if(tab==='wantlist')act('Only ones missing my values',()=>{needOnly=!needOnly;build()},needOnly);
+  act('Refresh everything from Discogs',()=>refresh(true));act(QS.token?'Change Discogs token…':'Add Discogs token…',openTok);
   menu.hidden=false;sb.setAttribute('aria-expanded','true');(menu.querySelector('[aria-checked=true]')||menu.querySelector('button')).focus()}
 function closeMenu(refocus){menu.hidden=true;sb.setAttribute('aria-expanded','false');if(refocus)sb.focus()}
 sb.onclick=()=>menu.hidden?openMenu():closeMenu();
@@ -666,6 +711,7 @@ menu.addEventListener('keydown',e=>{const bs=[...menu.querySelectorAll('button')
   if(e.key==='ArrowDown'){e.preventDefault();bs[(i+1)%bs.length].focus()}else if(e.key==='ArrowUp'){e.preventDefault();bs[(i-1+bs.length)%bs.length].focus()}});
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(!menu.hidden)closeMenu(true);else close()}
+  else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&selMesh&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&menu.hidden){e.preventDefault();flip(e.key==='ArrowRight'?1:-1)}
   else if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();qi.focus()}
 });
 
@@ -679,7 +725,8 @@ function tick(){
     m.position.z+=(tz-m.position.z)*k;m.position.y+=(ty-m.position.y)*k;
     // it turns to show its cover only once it is clear of its neighbours
     const p=Math.max(0,Math.min(1,(m.position.z-u.z)/(ps.z-u.z))),q=ease(Math.max(0,(p-.35)/.65));
-    m.rotation.x=u.rx*(1-q);m.rotation.y=u.ry+(-Math.PI/2+.26-u.ry)*q;m.rotation.z=u.rz*(1-q)});
+    u.fa=(u.fa||0)+((sel?u.ft||0:0)-(u.fa||0))*k;
+    m.rotation.x=u.rx*(1-q);m.rotation.y=u.ry+(-Math.PI/2+.26-u.ry)*q+u.fa*q;m.rotation.z=u.rz*(1-q)});
   if(anim){anim.t=Math.min(1,anim.t+dt/.8);const e=ease(anim.t);controls.target.lerpVectors(anim.fT,anim.T,e);camera.position.lerpVectors(anim.fP,anim.P,e);if(anim.t>=1)anim=null}
   controls.update();renderer.render(scene,camera);
   const w=stage.clientWidth,h=stage.clientHeight,sc=Math.min(1.1,Math.max(.75,h/760));
@@ -688,20 +735,20 @@ function tick(){
 }
 
 /* ---------- start ---------- */
-try{const v=JSON.parse(store.get('queen-shelf-view')||'{}');if(SORTS.some(s=>s[0]===v.sortBy))sortBy=v.sortBy;if(FILTERS.some(f=>f[0]===v.filt))filt=v.filt;if(v.family===false)family=false}catch(e){}
+try{const v=JSON.parse(store.get('queen-shelf-view')||'{}');if(v.sorts){if(SORTS.some(s=>s[0]===v.sorts.collection))sorts.collection=v.sorts.collection;if(SORTS_W.some(s=>s[0]===v.sorts.wantlist))sorts.wantlist=v.sorts.wantlist}else if(SORTS.some(s=>s[0]===v.sortBy))sorts.collection=v.sortBy;sortBy=sorts.collection;if(FILTERS.some(f=>f[0]===v.filt))filt=v.filt;if(v.family===false)family=false}catch(e){}
 const fonts=['400 40px "Bebas Neue"','italic 600 40px "Cormorant Garamond"','500 20px "IBM Plex Mono"','400 40px "Instrument Serif"','700 40px "Josefin Sans"','600 40px Oswald','900 40px "Playfair Display"','500 20px Inter','700 20px Inter'];
 const fontsReady=Promise.race([Promise.all(fonts.map(f=>document.fonts.load(f))).catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
 
 // collection and wantlist tabs, kept in the address as #wantlist
 let ticking=false;
 function show(){
-  if(sortBy==='price'&&!all.some(it=>it.p!=null))sortBy='format';
+  if(!sortList().some(s=>s[0]===sortBy)||(sortBy==='price'&&!all.some(it=>it.p!=null)))sortBy=tab==='wantlist'?'era':'format';
   const keep=selMesh&&selMesh.userData.it.id;$('#loading').hidden=true;build();
   if(keep){const m=meshes.find(m=>m.userData.it.id===keep);if(m)open(m)}
   if(!ticking){ticking=true;tick()}wantColours(all);
 }
 function setTab(t,push,quiet){
-  tab=t==='wantlist'?'wantlist':'collection';
+  sorts[tab]=sortBy;tab=t==='wantlist'?'wantlist':'collection';sortBy=sorts[tab];
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
   if(push)history.replaceState(null,'',tab==='wantlist'?'#wantlist':location.pathname+location.search);
   qi.value='';query='';res.hidden=true;close();pickAll();if(data.at&&!quiet)show();
@@ -712,9 +759,10 @@ addEventListener('hashchange',()=>setTab(location.hash==='#wantlist'?'wantlist':
 // what you saw last time shows at once; the live copy from Discogs replaces it a moment later
 const when=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 let busy=false;
-async function refresh(){
+async function refresh(force){
   if(busy)return;busy=true;note('Asking Discogs…');
-  try{const d=await QS.fetchAll(note);data=d;status='live from Discogs';statusWarn=false;pickAll();await fontsReady;show()}
+  try{const had=!!data.at,d=await QS.fetchAll(note,force);data=d;status=d.changed||!had?'live from Discogs':'up to date with Discogs';statusWarn=false;pickAll();await fontsReady;
+    if(d.changed||!had||force)show();else{$('#loading').hidden=true;stat()}}
   catch(e){statusWarn=true;
     if(data.at){status=`${e.message} Showing your saved copy from ${when(data.at)}.`;stat()}
     else{$('#loading').hidden=false;$('#loading').textContent=e.message+' Reload to try again.'}}
@@ -723,6 +771,8 @@ async function refresh(){
 {const c=QS.cached();if(c){data=c;status='updating…'}}
 setTab(location.hash==='#wantlist'?'wantlist':'collection',false,true);
 fontsReady.then(()=>{if(data.at){pickAll();show()}refresh()});
+QS.loadSupp().then(m=>{supp=m;data.want.forEach(it=>delete it._h);data.want.forEach(it=>{const t=spineCache.get(it.id);if(t){t.dispose();spineCache.delete(it.id)}});if(tab==='wantlist'&&data.at)show()});
+fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(d=>{if(d&&d.rates&&d.rates.GBP){gbp=d.rates.GBP;store.set('qs-gbp',String(gbp))}}).catch(()=>{});
 
 /* ---------- token ---------- */
 function openTok(){$('#tokI').value=QS.token;$('#tokM').hidden=false;setTimeout(()=>$('#tokI').focus(),30)}

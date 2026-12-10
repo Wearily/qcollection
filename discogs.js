@@ -51,6 +51,8 @@ const QS = (() => {
     if (F.some(f => f.name === 'Box Set') || count >= 4 || (media.some(isVinyl) && media.some(f => !isVinyl(f)))) k = 'box';
     else if (isVinyl(first)) { const ds = (first.descriptions || []).join(' '); k = /7"/.test(ds) ? 'seven' : /LP/.test(ds) ? 'lp' : /12"|10"/.test(ds) ? 'twelve' : 'lp' }
     else if (/Blu-ray/.test(first.name)) k = 'bluray'; else if (/DVD/.test(first.name)) k = 'dvd'; else if (first.name === 'Cassette') k = 'tape'; else if (/VHS|Laserdisc|Betamax/.test(first.name)) k = 'vhs'; else k = 'cd';
+    // CDs in paper or card sleeves (Japanese mini-LP replicas and the like) are their own model
+    if (k === 'cd' && /paper sleeve|card(board)? sleeve|cardsleeve|mini[- ]?lp|digisleeve/i.test([...(first.descriptions || []), first.text || ''].join(', '))) k = 'cdsleeve';
     const names = []; let a = '';
     (bi.artists || []).forEach((ar, i, arr) => {
       const nm = (ar.anv || ar.name || '').replace(/\s*\(\d+\)$/, '').replace(/\*$/, '');
@@ -73,24 +75,44 @@ const QS = (() => {
     };
   }
 
-  async function fetchAll(note) {
+  // A list is re-read in full only when it changed: each visit reads just its first and last page
+  // (newest and oldest additions) and the total count, and compares them with the saved copy.
+  async function readList(path, key, label, prev, force) {
+    const sep = path.includes('?') ? '&' : '?';
+    const first = await api(path + sep + 'per_page=100&page=1'), n = first.pagination ? first.pagination.pages : 1;
+    const total = first.pagination ? first.pagination.items : (first[key] || []).length;
+    const last = n > 1 ? await api(path + sep + 'per_page=100&page=' + n) : null;
+    const idOf = x => x.instance_id || x.id;
+    const sig = [total, ...(first[key] || []).map(idOf), '|', ...(last ? last[key] || [] : []).map(idOf)].join(',');
+    if (!force && prev && prev.sig === sig) return { same: true, sig };
+    const out = [...(first[key] || [])];
+    for (let p = 2; p < n; p++) { await sleep(1100); onNote(`Reading your ${label} from Discogs, page ${p} of ${n}…`); out.push(...((await api(path + sep + 'per_page=100&page=' + p))[key] || [])) }
+    if (last) out.push(...(last[key] || []));
+    return { items: out, sig };
+  }
+  async function fetchAll(note, force) {
     onNote = note || (() => {});
-    const u = encodeURIComponent(CONFIG.user); let fid = 0, fields = {};
-    // a public collection shows its folders to anyone; the custom fields need the token
-    const fs = await api(`/users/${u}/collection/folders`).catch(() => ({ folders: [] }));
-    const f = (fs.folders || []).find(f => f.name.toLowerCase() === CONFIG.folder.toLowerCase()); if (f) fid = f.id;
-    if (token) {
-      const fl = await api(`/users/${u}/collection/fields`).catch(() => ({ fields: [] }));
-      (fl.fields || []).forEach(f => fields[f.id] = f.name);
+    const u = encodeURIComponent(CONFIG.user), old = cached() || {}, meta = old.meta || {};
+    // the folder's number and the custom field names hardly ever change, so they're remembered too
+    let fid = old.fid, fields = (() => { try { return JSON.parse(store.get('qs-fields') || 'null') } catch (e) { return null } })();
+    if (fid == null || force) {
+      const fs = await api(`/users/${u}/collection/folders`).catch(() => ({ folders: [] }));
+      const f = (fs.folders || []).find(f => f.name.toLowerCase() === CONFIG.folder.toLowerCase()); fid = f ? f.id : 0;
     }
-    const rel = await pages(`/users/${u}/collection/folders/${fid}/releases?sort=added&sort_order=desc`, 'releases', 'collection');
-    const wants = await pages(`/users/${u}/wants`, 'wants', 'wantlist');
-    const col = rel.map(r => norm(r.basic_information, { id: r.instance_id || r.id, date_added: r.date_added, rating: r.rating, notes: (r.notes || []).map(n => [fields[n.field_id] || 'Note', n.value]).filter(n => n[1]) })).filter(Boolean);
-    const want = wants.map(w => norm(w.basic_information, { id: 'w' + w.id, date_added: w.date_added, rating: w.rating, notes: w.notes ? [['Notes', w.notes]] : [] })).filter(Boolean);
-    const data = { col, want, fid, at: Date.now() };
+    if (token && (!fields || force)) {
+      const fl = await api(`/users/${u}/collection/fields`).catch(() => ({ fields: [] })); fields = {};
+      (fl.fields || []).forEach(f => fields[f.id] = f.name); store.set('qs-fields', JSON.stringify(fields));
+    }
+    fields = fields || {};
+    onNote('Checking Discogs for changes…');
+    const C = await readList(`/users/${u}/collection/folders/${fid}/releases?sort=added&sort_order=desc`, 'releases', 'collection', fid === old.fid ? meta.col : null, force);
+    const Wl = await readList(`/users/${u}/wants`, 'wants', 'wantlist', meta.want, force);
+    const col = C.same ? old.col : C.items.map(r => norm(r.basic_information, { id: r.instance_id || r.id, date_added: r.date_added, rating: r.rating, notes: (r.notes || []).map(n => [fields[n.field_id] || 'Note', n.value]).filter(n => n[1]) })).filter(Boolean);
+    const want = Wl.same ? old.want : Wl.items.map(w => norm(w.basic_information, { id: 'w' + w.id, date_added: w.date_added, rating: w.rating, notes: w.notes ? [['Notes', w.notes]] : [] })).filter(Boolean);
+    const data = { col, want, fid, at: Date.now(), meta: { col: { sig: C.sig }, want: { sig: Wl.sig } }, changed: !(C.same && Wl.same) };
     store.set('qs-data', JSON.stringify(data));
     // remember names of everything ever wanted, so bought or removed releases can still be named later
-    try { const seen = JSON.parse(store.get('qs-seen') || '{}'); want.forEach(w => seen[w.r] = [w.t, w.a, w.f]); store.set('qs-seen', JSON.stringify(seen)) } catch (e) {}
+    if (!Wl.same) try { const seen = JSON.parse(store.get('qs-seen') || '{}'); want.forEach(w => seen[w.r] = [w.t, w.a, w.f]); store.set('qs-seen', JSON.stringify(seen)) } catch (e) {}
     return data;
   }
   function cached() { try { const c = JSON.parse(store.get('qs-data') || 'null'); return c && Array.isArray(c.col) ? c : null } catch (e) { return null } }
@@ -101,7 +123,11 @@ const QS = (() => {
      and can mark a release whose images won't do ("note"). */
   let imgCache = {};
   try { imgCache = JSON.parse(store.get('qs-images') || '{}') || {} } catch (e) {}
-  let picks = {}, picksReady = fetch('images.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => picks = j || {});
+  let picks = {}, picksReady = Promise.all([
+    fetch('images.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => picks = j || {}),
+    // the repo's own copy of each listing's images: no Discogs request at all for these
+    fetch('cache/images.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { Object.keys(j || {}).forEach(rid => { if (!imgCache[rid] || !imgCache[rid].repo) imgCache[rid] = Object.assign(j[rid], { repo: 1 }) }) })
+  ]);
   const imgQueue = [], imgWaiters = {}; let imgBusy = false, saveT = 0;
   function imagesOf(rid) { return imgCache[rid] || null }
   function wantImages(rid, cb) {
@@ -136,8 +162,33 @@ const QS = (() => {
     };
   }
 
+  /* ---------- supplementary.csv: the values typed in by hand for wanted releases ---------- */
+  const SUPP_FIELDS = ['Country', 'Discogs Recommended Price (USD)', 'Adrian Price Est', '(Series)', 'Album Era'];
+  function parseCSV(t) {
+    const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++ } else q = false } else f += c }
+      else if (c === '"') q = true; else if (c === ',') { row.push(f); f = '' }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = '' } else f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row) }
+    return rows.filter(r => r.some(v => v !== ''));
+  }
+  // the CSV on GitHub, with changes typed on the wantlist sheet but not yet committed laid on top
+  async function loadSupp() {
+    const out = new Map();
+    const r = await fetch('supplementary.csv', { cache: 'no-store' }).catch(() => null);
+    if (r && r.ok) {
+      const rows = parseCSV(await r.text()), head = rows.shift() || [], ix = f => head.indexOf(f);
+      rows.forEach(row => { const id = parseInt(row[ix('release_id')], 10); if (!id) return; const o = {}; SUPP_FIELDS.forEach(f => o[f] = (row[ix(f)] || '').trim()); out.set(id, o) });
+    }
+    try { const ed = JSON.parse(store.get('qs-supp-edits') || '{}'); Object.keys(ed).forEach(id => { const o = out.get(+id) || Object.fromEntries(SUPP_FIELDS.map(f => [f, ''])); Object.assign(o, ed[id]); out.set(+id, o) }) } catch (e) {}
+    return out;
+  }
+
   return {
-    CONFIG, store, api, sleep, fetchAll, cached, imagesOf, wantImages, hurryImages, roles, picksReady,
+    CONFIG, store, api, sleep, fetchAll, cached, imagesOf, wantImages, hurryImages, roles, picksReady, parseCSV, loadSupp, SUPP_FIELDS,
     get token() { return token },
     setToken(t) { token = (t || '').trim(); store.set('qs-token', token) },
     isFamily: it => CONFIG.family.test(it.araw || it.a)
