@@ -379,6 +379,15 @@ function labelOnly(img){try{
   if(!edge||ring(Math.max(.13,edge-.05))<90)return null;
   const s=Math.min(img.width,img.height),r=edge*s,o=document.createElement('canvas');o.width=o.height=Math.round(2*r);
   o.getContext('2d').drawImage(img,img.width/2-r,img.height/2-r,2*r,2*r,0,0,o.width,o.height);return o}catch(e){return null}}
+// a company or plain sleeve with the record out: just the sleeve, the hole see-through
+const emptySlv=new Map();
+function emptySleeveCanvas(it,side){const key=sleeveOf(it)+side;if(emptySlv.has(key))return emptySlv.get(key);
+  const p=(async()=>{const S=SLV[sleeveOf(it)],sl=S.f?await loadImg(side==='b'?S.b:S.f):plainSleeve(),W=512,H=sl?Math.round(W*sl.height/sl.width):W,c=document.createElement('canvas');c.width=W;c.height=H;if(sl)c.getContext('2d').drawImage(sl,0,0,W,H);return c})();
+  emptySlv.set(key,p);return p}
+function emptySleeve(m,out){const ud=m.userData,it=ud.it,mats=[m.material[0],m.material[1]];
+  if(out){if(!ud.fullSl)ud.fullSl=mats.map(mm=>mm.map);
+    Promise.all(['f','b'].map(s=>emptySleeveCanvas(it,s))).then(cs=>{if(!ud.slOut)return;mats.forEach((mm,i)=>{const full=ud.fullSl[i],t=sleeveTex(cs[i]);if(full){t.repeat.copy(full.repeat);t.offset.copy(full.offset)}mm.map=t;mm.alphaTest=.5;mm.needsUpdate=true})})}
+  else if(ud.fullSl){mats.forEach((mm,i)=>{if(ud.fullSl[i])mm.map=ud.fullSl[i];mm.alphaTest=0;mm.needsUpdate=true});ud.fullSl=null}}
 // a plain white paper sleeve: centre hole and a thumb cut, both see-through
 let plainC=null;
 function plainSleeve(){
@@ -815,6 +824,7 @@ const recsOut=m=>!!(m.recs&&m.recs[0].userData.on);
 function slideRecord(m,on){const rs=addRecords(m);if(!rs)return;rs.forEach(r=>{r.userData.on=on?1:0;if(on)r.visible=true});$('#cRec').textContent=on?'Put '+(rs.length>1?'them':'it')+' back':'Take the record'+(rs.length>1?'s':'')+' out';flyTo(m)}
 // each comes out to its side and stays there when the sleeve is turned over: it holds its place in the world, not on the sleeve
 function tickRec(m,k,sel){const th=m.rotation.y,ud=m.userData;
+  if(ud.sleeved){const out=m.recs[0].userData.o>.2;if(ud.slOut!==out){ud.slOut=out;emptySleeve(m,out)}}
   if(ud.emptyFront===undefined){ud.emptyFront=null;const fe=(QS.roles(ud.it.r).picked||{}).frontEmpty;if(fe!=null)loadFirst(srcFor(ud.it,fe),img=>{if(img){const t=texOf(img);ud.emptyFront=t}})}
   if(ud.emptyFront){const out=m.recs[0].userData.o>.25;if(ud.feOut!==out){ud.feOut=out;const mm=m.material[0];if(out){ud.fullFront=mm.map;mm.map=ud.emptyFront}else if(ud.fullFront)mm.map=ud.fullFront;mm.needsUpdate=true}}
   if(ud.clear){const out=m.recs[0].userData.o>.25?1:0;if(ud.shown!==out){ud.shown=out;if(ud.faceF){m.material[0].map=ud.faceF[out];m.material[0].needsUpdate=true}if(ud.faceB){m.material[1].map=ud.faceB[out];m.material[1].needsUpdate=true}}}m.recs.forEach(r=>{const u=r.userData;if(!sel)u.on=0;u.o+=(u.on-u.o)*k*.8;const e=ease(Math.min(1,u.o)),dx=u.D.d*.96*u.dir;
