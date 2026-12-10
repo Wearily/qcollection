@@ -4,7 +4,7 @@
 const QS = (() => {
   const CONFIG = {
     user: 'wearily',
-    folder: 'Queen',                 // collection folder to show (needs a token; without one the whole public collection is read and filtered)
+    folder: 'Queen',                 // collection folder to show (falls back to the whole collection, filtered to the Queen family)
     family: /(brian may|freddie mercury|smile|larry lurex|queen|roger taylor|the cross|the immortals)/i,
     repo: 'Wearily/qcollection'      // for the "edit on GitHub" links
   };
@@ -76,9 +76,10 @@ const QS = (() => {
   async function fetchAll(note) {
     onNote = note || (() => {});
     const u = encodeURIComponent(CONFIG.user); let fid = 0, fields = {};
+    // a public collection shows its folders to anyone; the custom fields need the token
+    const fs = await api(`/users/${u}/collection/folders`).catch(() => ({ folders: [] }));
+    const f = (fs.folders || []).find(f => f.name.toLowerCase() === CONFIG.folder.toLowerCase()); if (f) fid = f.id;
     if (token) {
-      const fs = await api(`/users/${u}/collection/folders`);
-      const f = (fs.folders || []).find(f => f.name.toLowerCase() === CONFIG.folder.toLowerCase()); if (f) fid = f.id;
       const fl = await api(`/users/${u}/collection/fields`).catch(() => ({ fields: [] }));
       (fl.fields || []).forEach(f => fields[f.id] = f.name);
     }
