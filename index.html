@@ -418,12 +418,21 @@ function jSide(img,dir){
   const e=dir>0?0:W-1;let best=0,at=-1;for(let k=Math.round(W*.025);k<=Math.round(W*.12);k++){const f=e+dir*k;const a=avg(f-3,f),b=avg(f+1,f+4),sc=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);if(sc>best){best=sc;at=f}}
   if(best<20)return null;return dir>0?[0,(at-1)/W]:[(at+2)/W,1];
 }
+// which image is the back: your pick, else Discogs' second image, unless (for records and box sets)
+// that one is a different shape from the front, e.g. a gatefold spread or a strip; then the next front-shaped one
+function backOf(it,R){
+  if(R.picked&&'back' in R.picked)return R.back;const L=R.list;if(!L||L.length<2||/^(cd|cdsleeve|dvd|bluray)$/.test(it.k))return R.back;
+  const ar=e=>e&&e.w&&e.h?e.w/e.h:null,f=ar(L[0]);if(!f)return R.back;const ok=n=>{const a=ar(L[n]);return a&&Math.abs(Math.log(a/f))<.2};
+  if(ok(1))return 1;for(let n=2;n<L.length;n++)if(ok(n))return n;return R.back;
+}
 // the back cover on the back face (and, for a CD, its real spine)
 function dressBack(m){
   const it=m.userData.it,D=dims(it),mat=m.material[1];if(sleeveOf(it)||m.userData.backed)return;m.userData.backed=1;
   QS.picksReady.then(()=>pickedSpine(m));
-  withImages(it,R=>loadFirst(srcFor(it,R.back),img=>{if(!img)return;
+  withImages(it,R=>loadFirst(srcFor(it,backOf(it,R)),img=>{if(!img)return;
     let face=img;
+    if((it.k==='dvd'||it.k==='bluray')&&img.width/img.height>1.6&&img.width/img.height<2.6&&R.picked.spine!==false){
+      try{const sw=it.k==='dvd'?1.4/28.4:1.2/26.8,b0=.5-sw/2;face=crop(img,0,b0);const sp=m.material[4];sp.map=texOf(crop(img,b0,b0+sw));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}catch(e){face=img}}
     if(it.k==='cd'&&isTray(img)&&R.picked.spine!==false&&R.picked.spineImg==null){try{const T=trayCuts(img);if(T){face=crop(img,T.panel[0],T.panel[1]);const sp=m.material[4];sp.map=texOf(crop(img,T.spine[0],T.spine[1]));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}}catch(e){face=img}}
     const t=texOf(face),ia=(face.width)/(face.height),fa=D.d/D.h;
     if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
@@ -741,7 +750,7 @@ function open(m){
     if(!list.length){gal.append(el('p',null,'No images on this listing.'));return}
     list.forEach((im,n)=>{const a=el('a');a.href=im.u;a.target='_blank';a.rel='noopener';a.title='Image '+(n+1)+' of '+list.length;
       const i=el('img');i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=im.s||im.u;a.append(i);
-      const sl=sleeveOf(it),role=sl?(n===(R.label!=null?R.label:0)?'A-side':n===R.labelB?'B-side':''):n===R.front?'Front':n===R.back?'Back':n===R.label?'Label':'';if(role)a.append(el('span',null,role));gal.append(a)});
+      const sl=sleeveOf(it),role=sl?(n===(R.label!=null?R.label:0)?'A-side':n===R.labelB?'B-side':''):n===R.front?'Front':n===backOf(it,R)?'Back':n===R.label?'Label':'';if(role)a.append(el('span',null,role));gal.append(a)});
     if(R.note)gal.append(el('p',null,R.note))}));
   $('#cFlip').textContent='Flip over';$('#cFlip').setAttribute('aria-pressed','false');$('#cFlip').onclick=()=>flip(1);
   $('#card').hidden=false;$('#hint').hidden=true;
