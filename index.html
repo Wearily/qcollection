@@ -421,6 +421,13 @@ function trayCuts(img){
   const R=side(-1);if(!R)return null;const L=side(1);
   return{spine:[R.fold+.004,R.edge],panel:[L?L.fold+.004:(1-R.edge)+(R.edge-R.fold),R.fold-.004]};
 }
+// a dark cover scanned with a thin pale strip of the scanner bed along an edge: trim the strip off
+function trimEdges(img){try{const N=200,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.drawImage(img,0,0,N,N);const d=x.getImageData(0,0,N,N).data;
+  const L=(i,j)=>{const o=(j*N+i)*4;return .3*d[o]+.59*d[o+1]+.11*d[o+2]};
+  const line=(side,k)=>{let s=0;for(let t=20;t<N-20;t++)s+=side===0?L(k,t):side===1?L(N-1-k,t):side===2?L(t,k):L(t,N-1-k);return s/(N-40)};
+  const cut=[0,0,0,0];for(let side=0;side<4;side++){const inner=(line(side,10)+line(side,14))/2;if(inner>90)continue;for(let k=0;k<7;k++)if(line(side,k)>inner+60)cut[side]=k+1}
+  if(!cut.some(Boolean))return img;const kx=img.width/N,ky=img.height/N,x0=cut[0]*kx,x1=img.width-cut[1]*kx,y0=cut[2]*ky,y1=img.height-cut[3]*ky,o=document.createElement('canvas');
+  o.width=Math.round(x1-x0);o.height=Math.round(y1-y0);o.getContext('2d').drawImage(img,x0,y0,x1-x0,y1-y0,0,0,o.width,o.height);return o}catch(e){return img}}
 function crop(img,x0,x1){const w=Math.max(1,Math.round((x1-x0)*img.width)),c=document.createElement('canvas');c.width=w;c.height=img.height;c.getContext('2d').drawImage(img,Math.round(x0*img.width),0,w,img.height,0,0,w,img.height);return c}
 const texOf=src=>{const t=src.tagName==='CANVAS'?new THREE.CanvasTexture(src):new THREE.Texture(src);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.needsUpdate=true;return t};
 // a spine scanned some other way, named in images.json: spineImg (which image) and spineSide
@@ -459,6 +466,7 @@ function dressBack(m){
       try{const sw=it.k==='dvd'?1.4/28.4:1.2/26.8,b0=.5-sw/2;face=crop(img,0,b0);const sp=m.material[4];sp.map=texOf(crop(img,b0,b0+sw));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}catch(e){face=img}}
     if(it.k==='cd'&&isTray(img)&&R.picked.spine!==false&&R.picked.spineImg==null){try{const T=trayCuts(img);if(T){face=crop(img,T.panel[0],T.panel[1]);const sp=m.material[4];sp.map=texOf(crop(img,T.spine[0],T.spine[1]));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}}catch(e){face=img}}
     if(isPicDisc(it)&&!inCard(it)&&img.tagName==='IMG'){const box=discIn(img);if(box){makeClear(m);const dc=discCanvas(img,box,768);m.userData.discB=dc;const full=texOf(plasticCanvas(dc));m.userData.faceB=[full,texOf(plasticCanvas(null))];mat.map=full;mat.color.set(0xffffff);mat.needsUpdate=true;return}}
+    if(face===img)face=trimEdges(img);
     const t=texOf(face),ia=(face.width)/(face.height),fa=D.d/D.h;
     if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
     mat.map=t;mat.color.set(0xffffff);mat.needsUpdate=true}));
@@ -688,7 +696,8 @@ function tickBox(m,k,sel){const o=m.ob;if(!o)return;if(!sel&&o.open){o.open=0;o.
 const COLOURED=/\b(colou?red|picture disc|pic disc|shape|shaped|clear|transparent|marbled?|splatter|red|blue|green|yellow|white|gold|silver|orange|purple|pink|grey|gray|brown|translucent|smoke|swirl)\b/i;
 // colour words that describe the labels or sleeve ("Silver Injection Labels") don't count
 // a picture disc that came in a card sleeve keeps it; only one sold bare (or in PVC) sits in clear plastic
-const inCard=it=>(it.notes||[]).some(n=>/includ/i.test(n[0])&&/\bsleeve\b/i.test(n[1])&&!/pvc|plastic|clear|poly/i.test(n[1]));
+const includesOf=it=>(it.notes||[]).map(n=>/includ/i.test(n[0])?String(n[1]):String(n[1]).includes('//')?String(n[1]).split('//')[0]:'').join(' ');
+const inCard=it=>{const t=includesOf(it);return/\bsleeve\b/i.test(t)&&!/pvc|plastic|clear|poly/i.test(t)};
 const isPicDisc=it=>/picture disc|pic disc/i.test(it.f)&&!/\bshape/i.test(it.f);
 const vinylWords=it=>[...it.f.split('+')[0].split(',').slice(1).map(d=>d.trim()).filter(d=>!/label|sleeve|centre|center|injection|print|logo|matrix|runout|stamp|cover/i.test(d)),
   ...(it.notes||[]).flatMap(n=>(String(n[1]).match(/\b[a-z]+(?:[ -][a-z]+)?\s+(?=vinyl|wax|pressing\b)/gi)||[]))];
@@ -711,17 +720,23 @@ async function findLabels(it){const R=QS.roles(it.r),P=R.picked||{};
   const ns=L.map((e,n)=>n).filter(n=>{const e=L[n];return n>=1&&n!==backOf(it,R)&&e.w&&e.h&&Math.abs(Math.log(e.w/e.h))<=.3});
   (await Promise.all(ns.map(n=>firstImg(srcFor(it,n))))).forEach((img,k)=>{if(img)try{img=square(img);imgs.push({n:ns[k],img,d:sm(img),g:rings(img)})}catch(er){}});
   const diff=(a,b)=>{let s=0;for(let j=0;j<a.d.length;j+=4)s+=Math.abs(a.d[j]-b.d[j])+Math.abs(a.d[j+1]-b.d[j+1])+Math.abs(a.d[j+2]-b.d[j+2]);return s/(a.d.length*.75)};
-  imgs.forEach(a=>a.round=discIn(a.img)?1:0);
+  // how strongly the scan shows a circle's edge (a record or a label's rim) all the way round; square prints score low
+  const circ=img=>{const N=96,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.drawImage(img,0,0,N,N);const d=x.getImageData(0,0,N,N).data,C=47.5;
+    const at=(r,t)=>{const i=Math.min(N-1,Math.max(0,Math.round(C+Math.cos(t)*r*N))),j=Math.min(N-1,Math.max(0,Math.round(C+Math.sin(t)*r*N))),o=(j*N+i)*4;return[d[o],d[o+1],d[o+2]]};
+    let best=0;for(let r=.2;r<.49;r+=.01){const gs=[];for(let k=0;k<72;k++){const t=k/72*6.2832,a=at(r+.02,t),b=at(r-.02,t);gs.push(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]))}gs.sort((p,q)=>p-q);best=Math.max(best,gs[18])}return best};
+  imgs.forEach(a=>{a.round=discIn(a.img)?1:0;a.c=circ(a.img)});
   const rdiff=(a,b)=>{let s=0;for(let k=0;k<12;k++)for(let c=0;c<3;c++)s+=Math.abs(a.g[k][c]-b.g[k][c]);return s/36};
-  const alike=(a,b)=>diff(a,b)<36||rdiff(a,b)<20||(a.round&&b.round&&rdiff(a,b)<32);
-  // every set of alike scans; the best ones, without sharing a scan, until each record has its two sides (a double LP
-  // often has one label colour per record)
-  const groups=imgs.map((a,i)=>[a,...imgs.slice(i+1).filter(b=>alike(a,b))]).filter(g=>g.length>=2).map(g=>({g,sc:g.reduce((t,b)=>t+b.round,0)*10+g.length})).sort((x,y)=>y.sc-x.sc);
-  const want=2*recCount(it),used=new Set(),chosen=[];for(const{g}of groups){if(chosen.reduce((t,c)=>t+c.length,0)>=want)break;if(g.some(b=>used.has(b)))continue;chosen.push(g);g.forEach(b=>used.add(b))}
+  const alike=(a,b)=>(diff(a,b)<36&&rdiff(a,b)<30)||rdiff(a,b)<16||(a.round&&b.round&&rdiff(a,b)<32);
+  // sets of alike scans that could be labels: round things, and no more of them than the records have sides (an insert
+  // printed in four colours isn't a set of labels). The roundest win, without sharing a scan, until every side has one
+  const n2=2*recCount(it),mean=g=>g.reduce((t,b)=>t+b.c,0)/g.length;
+  const groups=imgs.map((a,i)=>[a,...imgs.slice(i+1).filter(b=>alike(a,b))]).filter(g=>g.length>=2&&g.length<=n2+1&&(Math.min(...g.map(b=>b.c))>=30||g.some(b=>b.round))).sort((x,y)=>(1000*y.filter(b=>b.round).length/y.length+mean(y))-(1000*x.filter(b=>b.round).length/x.length+mean(x)));
+  const used=new Set(),chosen=[];for(const g of groups){if(chosen.reduce((t,c)=>t+c.length,0)>=n2)break;if(g.some(b=>used.has(b)))continue;chosen.push(g);g.forEach(b=>used.add(b))}
   chosen.sort((x,y)=>x[0].n-y[0].n);const best=chosen.flat();
-  // no matching pair of labels, or only a pair of something else (inner sleeve pages): the round scans, in order
-  const round=imgs.filter(a=>a.round);if(round.length&&!best.some(b=>b.round))return round.slice(0,4).map(a=>a.img);
-  return best.length>=2?best.map(g=>g.img):[]}
+  if(best.length>=2)return best.map(g=>g.img);
+  // no set: the clearly round scans, in listing order
+  const top=Math.max(0,...imgs.map(a=>a.c)),round=imgs.filter(a=>a.round||a.c>=Math.max(50,top*.45));
+  return round.slice(0,n2).map(a=>a.img)}
 /* picture discs: the disc is the picture. A scan of the bare disc on a plain background ("naked") means it lives in a clear plastic sleeve */
 // the disc in a scan: corners all the same plain colour, and the picture reaching the edge of a big circle
 // a scan of a bare disc: square, the corners outside the circle smooth (a plain or softly shaded background),
@@ -778,9 +793,9 @@ function addRecords(m){const it=m.userData.it;if(m.recs||!hasRecord(it))return m
   else{const P=QS.roles(it.r).picked||{};
     // picks can name each side's label image, or a photo of the whole side (an etched side, say) to use as it is
     const pickedSides=P.recLabels||P.recFaces?Promise.all([0,1,2,3].map(async side=>{const f=(P.recFaces||[])[side];if(f!=null){const img=await firstImg(srcFor(it,f));const b=img&&(discIn(img)||looseDisc(img));return img?{face:discCanvas(img,b,1024)}:null}
-        const l=(P.recLabels||[])[side];return l==null?null:{lab:await firstImg(srcFor(it,l))}})):null;
-    (pickedSides||findLabels(it).then(L=>L.map(lab=>({lab})))).then(S=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const s=S[side]||(side%2&&!pickedSides?S[side-1]:null)||{};
-      let t;if(s.face){t=texOf(s.face);t.center.set(.5,.5);if(side%2===0)t.rotation=Math.PI}else t=vinylCanvas(it,s.lab||null,side,!!pickedSides&&!s.lab);
+        const l=(P.recLabels||[])[side];return l==null||l===false?null:{lab:await firstImg(srcFor(it,l))}})):null;
+    (pickedSides||findLabels(it).then(L=>L.map(lab=>({lab})))).then(S=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const s=S[side]||(side%2?S[side-1]:null)||{};
+      let t;if(s.face){t=texOf(s.face);t.center.set(.5,.5);if(side%2===0)t.rotation=Math.PI}else t=vinylCanvas(it,s.lab||null,side,(P.recLabels||[])[side]===false);
       rec.material[f].map=t;rec.material[f].color.set(0xffffff);rec.material[f].needsUpdate=true})))}
   return m.recs}
 // the two sides of a picture disc: from its clear sleeve's front and back, else the listing's scans of the bare disc
@@ -951,7 +966,7 @@ function open(m){
     if(R.note)gal.append(el('p',null,R.note))}));
   $('#cFlip').textContent='Flip over';$('#cFlip').setAttribute('aria-pressed','false');$('#cFlip').onclick=()=>flip(1);if(m.ob)boxCard(m);{const rb=$('#cRec');rb.hidden=!hasRecord(it);rb.textContent=recCount(it)>1?'Take the records out':'Take the record out';rb.onclick=()=>slideRecord(m,!recsOut(m))}
   repShow(it);
-  $('#card').hidden=false;$('#hint').hidden=true;
+  $('#card').hidden=false;$('#hint').hidden=true;setHash(it);
 }
 // turn the pulled-out piece over to its back, and back again
 function flip(dir){if(!selMesh)return;if(selMesh.ob){const o=selMesh.ob;if(o.open&&o.pick>=0){const pu=o.pieces[o.pick].userData;pu.ft+=dir*Math.PI}else setOpen(selMesh,!o.open);return}const u=selMesh.userData;u.ft=(u.ft||0)+dir*Math.PI;if(reduce)u.fa=u.ft;
@@ -959,7 +974,7 @@ function flip(dir){if(!selMesh)return;if(selMesh.ob){const o=selMesh.ob;if(o.ope
 // the next or previous piece along the shelves (left to right, top shelf down); skips dimmed ones while searching
 function seek(dir){if(!selMesh||!meshes.length)return;let i=meshes.indexOf(selMesh);
   for(let n=0;n<meshes.length;n++){i=(i+dir+meshes.length)%meshes.length;if(!meshes[i].userData.dim)break}open(meshes[i])}
-function close(){if(!selMesh)return;selMesh.userData.ft=0;selMesh=null;$('#card').hidden=true;goHome()}
+function close(){if(!selMesh)return;setHash(null);selMesh.userData.ft=0;selMesh=null;$('#card').hidden=true;goHome()}
 $('#x').onclick=close;
 
 /* ---------- TEMPORARY: report wrong spines, backs and fronts; remove when the review is done ---------- */
@@ -1071,12 +1086,20 @@ try{const v=JSON.parse(store.get('queen-shelf-view')||'{}');if(v.sorts){if(SORTS
 const fonts=['400 40px "Bebas Neue"','italic 600 40px "Cormorant Garamond"','500 20px "IBM Plex Mono"','400 40px "Instrument Serif"','700 40px "Josefin Sans"','600 40px Oswald','900 40px "Playfair Display"','500 20px Inter','700 20px Inter'];
 const fontsReady=Promise.race([Promise.all([...fonts.map(f=>document.fonts.load(f)),QFONT.ready]).catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);
 
-// collection and wantlist tabs, kept in the address as #wantlist
+// collection and wantlist tabs, kept in the address as #wantlist; the piece you're looking at as its Discogs release id:
+// #694644 in the collection, #wantlist/1234567 in the wantlist
+const readHash=()=>{const m=location.hash.slice(1).match(/^(wantlist)?\/?(\d+)?$/i)||[];return{tab:m[1]?'wantlist':'collection',r:m[2]?+m[2]:null}};
+const tabHash=()=>tab==='wantlist'?'#wantlist':'';
+function setHash(it){const h=it?(tab==='wantlist'?'#wantlist/':'#')+it.r:tabHash();if(location.hash!==h)history.replaceState(null,'',h||location.pathname+location.search)}
+let wantR=readHash().r;
+// open the piece named in the address once the shelf has it
+function openWanted(){if(wantR==null||!data.at)return;const it=all.find(x=>x.r===wantR)||null;if(!it)return;wantR=null;pick(it)}
 let ticking=false;
 function show(){
   if(!sortList().some(s=>s[0]===sortBy)||(sortBy==='price'&&!all.some(it=>it.p!=null)))sortBy=tab==='wantlist'?'era':'format';
   const keep=selMesh&&selMesh.userData.it.id;$('#loading').hidden=true;build();
   if(keep){const m=meshes.find(m=>m.userData.it.id===keep);if(m)open(m)}
+  openWanted();
   if(!ticking){ticking=true;tick()}wantColours(all);
 }
 function setTab(t,push,quiet){
@@ -1086,7 +1109,7 @@ function setTab(t,push,quiet){
   qi.value='';query='';res.hidden=true;close();pickAll();if(data.at&&!quiet)show();
 }
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab,true));
-addEventListener('hashchange',()=>setTab(location.hash==='#wantlist'?'wantlist':'collection'));
+addEventListener('hashchange',()=>{const h=readHash();if(h.tab!==tab)setTab(h.tab);wantR=h.r;if(wantR==null)close();else openWanted()});
 
 // what you saw last time shows at once; the live copy from Discogs replaces it a moment later
 const when=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -1101,7 +1124,7 @@ async function refresh(force){
   busy=false;
 }
 {const c=QS.cached();if(c){data=c;status='updating…'}}
-setTab(location.hash==='#wantlist'?'wantlist':'collection',false,true);
+setTab(readHash().tab,false,true);
 Promise.all([fontsReady,stripsReady,QS.picksReady]).then(()=>{if(data.at){pickAll();show()}refresh()});
 QS.loadSupp().then(m=>{supp=m;data.want.forEach(it=>delete it._h);data.want.forEach(it=>{const t=spineCache.get(it.id);if(t){t.dispose();spineCache.delete(it.id)}});if(tab==='wantlist'&&data.at)show()});
 fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(d=>{if(d&&d.rates&&d.rates.GBP){gbp=d.rates.GBP;store.set('qs-gbp',String(gbp))}}).catch(()=>{});
