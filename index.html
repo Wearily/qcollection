@@ -738,7 +738,7 @@ function vinylCanvas(it,lab,side){
   x.restore();
   for(let r=LR+6;r<C-8;r+=1.6){x.strokeStyle=light?`rgba(0,0,0,${(r%9<1.6?.07:.03)})`:`rgba(255,255,255,${(r%9<1.6?.05:.018)})`;x.lineWidth=.8;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}
   // the gaps between tracks, the run-in and run-out grooves, and the light across the vinyl
-  if(it.k!=='seven')for(let k=1;k<5;k++){const r=LR+18+(C-LR-30)*k/5;x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=2.4;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}
+  if(it.k!=='seven'){const gaps=it.k==='lp'?4:2;for(let k=1;k<=gaps;k++){const r=LR+18+(C-LR-30)*k/(gaps+1);x.strokeStyle=light?'rgba(0,0,0,.07)':'rgba(255,255,255,.035)';x.lineWidth=3.5;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}}
   [C-10,LR+14].forEach(r=>{x.strokeStyle='rgba(255,255,255,.08)';x.lineWidth=3;x.beginPath();x.arc(C,C,r,0,7);x.stroke()});
   const g=x.createConicGradient?x.createConicGradient(.6,C,C):null;if(g){g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.08,'rgba(255,255,255,.09)');g.addColorStop(.16,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,0)');g.addColorStop(.58,'rgba(255,255,255,.07)');g.addColorStop(.66,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(C,C,C,0,7);x.arc(C,C,LR,0,7,true);x.fill()}
   x.save();x.beginPath();x.arc(C,C,LR,0,7);x.clip();
