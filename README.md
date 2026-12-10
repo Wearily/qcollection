@@ -41,3 +41,7 @@ The shelf reads every image on a listing from Discogs. Normally image 1 is the f
 - `spine`: `false` stops a CD using the strip cut from its back scan as its spine (when the cut picks up the wrong thing).
 - `size`: the real size as it stands on the shelf, `[height, width, thickness]` in cm, e.g. `"size": [29.5, 24, 2.5]`.
 - `note`: why, shown under the images in the card.
+
+## Fonts
+
+`fonts/` holds each album's and single's lettering from queenarchive.com, as web fonts. `fonts/fonts.json` maps a title (lower case, punctuation dropped, anything after ` = `, in brackets or after ` / ` ignored) to a font; a single without its own font uses its album's. They letter the spines and the card title for Queen and solo releases. These are commercial fonts: the repo is public, so anyone can download them from it.

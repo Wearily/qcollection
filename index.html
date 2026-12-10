@@ -123,7 +123,7 @@ button,input{font:inherit;color:inherit}
   <div id="empty" hidden>Nothing on this shelf. Try another filter.</div>
   <div id="plates"></div>
   <div id="tip"></div>
-  <p id="hint">Click any spine to pull it out · ← → flips it · scroll to zoom</p>
+  <p id="hint">Click any spine to pull it out · F or ↑ ↓ flips it · ← → moves along the shelf · scroll to zoom</p>
 
 <style>
 #card{position:absolute;z-index:4;right:16px;top:16px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:var(--sage);color:var(--char);border-radius:16px;padding:20px 22px 20px;box-shadow:0 24px 60px rgba(0,0,0,.25);animation:rise .3s ease-out}
@@ -293,10 +293,16 @@ function fibers(x,w,h,r,dark){x.save();x.lineWidth=.7;for(let i=0;i<w*h/240;i++)
 /* ---------- spines, printed like the real thing: artist, title, catalogue number ---------- */
 const TFONT=['600 X Oswald,"Arial Narrow",sans-serif','400 X "Bebas Neue",Oswald,sans-serif','900 X "Playfair Display",Georgia,serif','700 X "Josefin Sans",sans-serif','italic 600 X "Cormorant Garamond",Georgia,serif','400 X "Instrument Serif",Georgia,serif'];
 const AFONT='600 X Oswald,"Arial Narrow",sans-serif',MONO='500 X "IBM Plex Mono",monospace';
+// each album's and single's own lettering, from queenarchive.com (fonts/fonts.json); a single uses its album's when it has none of its own
+const QFONT={titles:{}};
+QFONT.ready=fetch('fonts/fonts.json').then(r=>r.json()).then(j=>{QFONT.titles=j.titles||{};
+  return Promise.all((j.fonts||[]).map(f=>{const ff=new FontFace('QF-'+f,`url(fonts/${f}.woff2)`);document.fonts.add(ff);return ff.load().catch(()=>{})}))}).catch(()=>{});
+const tkey=t=>String(t||'').split(' = ')[0].replace(/\s*[\(\[].*?[\)\]]/g,'').split(' / ')[0].normalize('NFKD').replace(/’/g,"'").toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const fontOf=it=>QS.isFamily(it)?QFONT.titles[tkey(it.t)]||null:null;
 function drawSpine(it){
   const D=dims(it),k=it.k,s=Math.max(520,34/D.t,420/D.h),w=Math.round(D.t*s),h=Math.round(D.h*s);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),r=rng(hash(it.id));
-  const bg=colOf(it),tf=TFONT[hash(it.t)%TFONT.length],bigCaps=/Bebas|Oswald|Josefin/.test(tf),S=stripOf(it);let fg=inkOn(bg);
+  const qf=fontOf(it),bg=colOf(it),tf=qf?`400 X "QF-${qf}",Georgia,serif`:TFONT[hash(it.t)%TFONT.length],bigCaps=!qf&&/Bebas|Oswald|Josefin/.test(tf),S=stripOf(it);let fg=inkOn(bg);
   x.fillStyle=bg;x.fillRect(0,0,w,h);
   if(S){const top=k==='dvd'||k==='bluray'?.12:k==='cd'?.05:.03;fg=paintStrip(x,w,h,S,top,k==='cd'?.95:.97)}
   if(KIND[k].edge==='paper')fibers(x,w,h,r,lum(bg)>.3);
@@ -741,7 +747,7 @@ function open(m){
   if(sleeveOf(it))sleeveCanvas(it,'f').then(c=>{if(selMesh!==m)return;const k=document.createElement('canvas');k.width=c.width;k.height=c.height;k.getContext('2d').drawImage(c,0,0);k.style.cssText='position:absolute;inset:0;width:100%;height:100%';cov.style.position='relative';k.setAttribute('role','img');k.setAttribute('aria-label',{emi:'EMI company sleeve',elektra:'Elektra company sleeve',plain:'Plain white paper sleeve'}[sleeveOf(it)]);cov.textContent='';cov.append(k)});
   const eb=$('#cEb');eb.textContent='';eb.append(el('span','chip',kindName(it)));if(it.y)eb.append(el('span','chip',String(it.y)));
   if(W){const have=data.col.some(x=>x.r===it.r),other=!have&&it.m&&data.col.some(x=>x.m===it.m);if(have||other)eb.append(el('span','chip own',have?'Already in your collection':'You own another pressing'))}
-  $('#cTitle').textContent=it.t;$('#cBy').textContent=it.a;
+  $('#cTitle').textContent=it.t;{const qf=fontOf(it);$('#cTitle').style.fontFamily=qf?`"QF-${qf}","Instrument Serif",Georgia,serif`:''}$('#cBy').textContent=it.a;
   const rs=$('#cStars');rs.hidden=!it.rt;rs.textContent='';if(it.rt){rs.append('★'.repeat(it.rt),el('s',null,'★'.repeat(5-it.rt)));rs.setAttribute('aria-label',`Rated ${it.rt} of 5 on Discogs`)}
   const dl=$('#cMeta');dl.textContent='';
   const row=(k,v,mono)=>{if(!v)return;const dd=el('dd',mono?'mono':null,v);dl.append(el('dt',null,k),dd)};
@@ -877,7 +883,7 @@ function tick(){
 /* ---------- start ---------- */
 try{const v=JSON.parse(store.get('queen-shelf-view')||'{}');if(v.sorts){if(SORTS.some(s=>s[0]===v.sorts.collection))sorts.collection=v.sorts.collection;if(SORTS_W.some(s=>s[0]===v.sorts.wantlist))sorts.wantlist=v.sorts.wantlist}else if(SORTS.some(s=>s[0]===v.sortBy))sorts.collection=v.sortBy;sortBy=sorts.collection;if(FILTERS.some(f=>f[0]===v.filt))filt=v.filt;if(v.family===false)family=false}catch(e){}
 const fonts=['400 40px "Bebas Neue"','italic 600 40px "Cormorant Garamond"','500 20px "IBM Plex Mono"','400 40px "Instrument Serif"','700 40px "Josefin Sans"','600 40px Oswald','900 40px "Playfair Display"','500 20px Inter','700 20px Inter'];
-const fontsReady=Promise.race([Promise.all(fonts.map(f=>document.fonts.load(f))).catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
+const fontsReady=Promise.race([Promise.all([...fonts.map(f=>document.fonts.load(f)),QFONT.ready]).catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);
 
 // collection and wantlist tabs, kept in the address as #wantlist
 let ticking=false;
