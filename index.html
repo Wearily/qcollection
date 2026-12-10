@@ -688,8 +688,13 @@ function tickBox(m,k,sel){const o=m.ob;if(!o)return;if(!sel&&o.open){o.open=0;o.
 const COLOURED=/\b(colou?red|picture disc|pic disc|shape|shaped|clear|transparent|marbled?|splatter|red|blue|green|yellow|white|gold|silver|orange|purple|pink|grey|gray|brown|translucent|smoke|swirl)\b/i;
 // colour words that describe the labels or sleeve ("Silver Injection Labels") don't count
 const isPicDisc=it=>/picture disc|pic disc/i.test(it.f)&&!/\bshape/i.test(it.f);
-const hasRecord=it=>{if(!it||(it.k!=='seven'&&it.k!=='lp'&&it.k!=='twelve'))return false;if(isPicDisc(it))return true;if(it.k==='twelve')return false;
-  const ds=it.f.split('+')[0].split(',').slice(1).map(d=>d.trim()).filter(d=>!/label|sleeve|centre|center|injection|print|logo|matrix|runout|stamp|cover/i.test(d));return!ds.some(d=>COLOURED.test(d))};
+const vinylWords=it=>it.f.split('+')[0].split(',').slice(1).map(d=>d.trim()).filter(d=>!/label|sleeve|centre|center|injection|print|logo|matrix|runout|stamp|cover/i.test(d));
+const hasRecord=it=>!!it&&(it.k==='seven'||it.k==='lp'||it.k==='twelve')&&!/\bshaped?\b/i.test(it.f);
+// the vinyl's colour, from the format's free text: "Red", "Clear", "Blue Marbled", "Gold Translucent"…
+const VCOL={red:'#b3141d',blue:'#1f4fa8',green:'#1d7a3d',yellow:'#e9c31b',white:'#ecebe6',gold:'#c9a23a',silver:'#b8bcc2',orange:'#e2661a',purple:'#6a2c8f',violet:'#6a2c8f',pink:'#e77aa9',grey:'#7f8288',gray:'#7f8288',brown:'#6b4226',black:'#0b0b0c',smoke:'#3b3b40',clear:'#dfe7ec',transparent:'#dfe7ec',bronze:'#8c5a2b',cream:'#efe6cf',turquoise:'#1aa3a3',teal:'#127a7a',magenta:'#c2187a',maroon:'#5e1018',burgundy:'#5e1018',navy:'#1b2a55'};
+function vinylLook(it){const t=vinylWords(it).join(' ').toLowerCase(),cols=[];for(const w of t.split(/[^a-z]+/))if(VCOL[w]&&!cols.includes(VCOL[w]))cols.push(VCOL[w]);
+  const clear=/\b(clear|transparent|translucent|smoke)\b/.test(t),fx=/marble|swirl/.test(t)?'marble':/splatter|splatte?red/.test(t)?'splatter':null;
+  return{base:cols.find(c=>c!==VCOL.clear)||(clear?VCOL.clear:'#0b0b0c'),second:cols[1]||null,clear,fx}}
 const recCount=it=>Math.min(2,Math.max(1,(it.f.split('+')[0].match(/^(\d+)\s*[×x]/)||[])[1]|0||1));
 // the labels: picked, or for a company/plain sleeve the A and B images; otherwise the biggest set of square scans that look
 // alike (every label on a release shares one design), in listing order: A, B, then C, D for a second record
@@ -698,18 +703,23 @@ async function findLabels(it){const R=QS.roles(it.r),P=R.picked||{};
   const L=R.list||[],imgs=[],sm=img=>{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');x.drawImage(img,0,0,24,24);return x.getImageData(0,0,24,24).data};
   for(let n=1;n<L.length;n++){const e=L[n];if(n===backOf(it,R)||!e.w||!e.h||Math.abs(e.w/e.h-1)>.1)continue;const img=await firstImg(srcFor(it,n));if(img)try{imgs.push({n,img,d:sm(img)})}catch(er){}}
   const diff=(a,b)=>{let s=0;for(let j=0;j<a.d.length;j+=4)s+=Math.abs(a.d[j]-b.d[j])+Math.abs(a.d[j+1]-b.d[j+1])+Math.abs(a.d[j+2]-b.d[j+2]);return s/(a.d.length*.75)};
-  let best=[];imgs.forEach((a,i)=>{const g=[a,...imgs.slice(i+1).filter(b=>diff(a,b)<30)];if(g.length>best.length)best=g});
+  imgs.forEach(a=>a.round=discIn(a.img)?1:0);
+  let best=[],bs=-1;imgs.forEach((a,i)=>{const g=[a,...imgs.slice(i+1).filter(b=>diff(a,b)<36)],sc=g.reduce((t,b)=>t+b.round,0)*10+g.length;if(g.length>=2&&sc>bs){best=g;bs=sc}});
   return best.length>=2?best.map(g=>g.img):[]}
 /* picture discs: the disc is the picture. A scan of the bare disc on a plain background ("naked") means it lives in a clear plastic sleeve */
 // the disc in a scan: corners all the same plain colour, and the picture reaching the edge of a big circle
-function discIn(img){try{const N=128,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.drawImage(img,0,0,N,N);const d=x.getImageData(0,0,N,N).data;
-  const px=(i,j)=>{const o=(j*N+i)*4;return[d[o],d[o+1],d[o+2]]},dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),cs=[px(1,1),px(N-2,1),px(1,N-2),px(N-2,N-2)];
-  let sp=0;for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)sp=Math.max(sp,dist(cs[i],cs[j]));if(sp>45)return null;const bg=cs.map(c=>c).reduce((a,c)=>a.map((v,k)=>v+c[k]/4),[0,0,0]);
-  let x0=N,y0=N,x1=0,y1=0;for(let j=0;j<N;j++)for(let i=0;i<N;i++)if(dist(px(i,j),bg)>38){x0=Math.min(x0,i);x1=Math.max(x1,i);y0=Math.min(y0,j);y1=Math.max(y1,j)}
-  const w=x1-x0,h=y1-y0;if(w<N*.7||h<N*.7||Math.abs(w-h)>N*.08)return null;
-  // the corners of that box must be background too, or it's a square picture, not a disc
-  const ins=[[x0+w*.06,y0+h*.06],[x1-w*.06,y0+h*.06],[x0+w*.06,y1-h*.06],[x1-w*.06,y1-h*.06]].filter(([i,j])=>dist(px(Math.round(i),Math.round(j)),bg)<38).length;if(ins<3)return null;
-  const k=img.width/N,q=img.height/N;return{x:x0*k,y:y0*q,w:(w+1)*k,h:(h+1)*q}}catch(e){return null}}
+// a scan of a bare disc: square, the corners outside the circle smooth (a plain or softly shaded background),
+// and the picture right up to the circle's edge in most directions
+function discIn(img){try{if(Math.abs(img.width/img.height-1)>.12)return null;const N=96,C=N/2,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.drawImage(img,0,0,N,N);const d=x.getImageData(0,0,N,N).data;
+  const px=(i,j)=>{const o=(j*N+i)*4;return[d[o],d[o+1],d[o+2]]},dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),q=(i,j)=>(i>=C?1:0)+(j>=C?2:0);
+  const sum=[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],rough=[0,0,0,0];
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){if(Math.hypot(i+.5-C,j+.5-C)<=N*.53)continue;const k=q(i,j),p=px(i,j),s=sum[k];s[0]+=p[0];s[1]+=p[1];s[2]+=p[2];s[3]++;rough[k]+=dist(p,px(Math.min(N-1,i+1),j))}
+  if(sum.some((s,k)=>!s[3]||rough[k]/s[3]>9))return null;const bg=sum.map(s=>[s[0]/s[3],s[1]/s[3],s[2]/s[3]]);
+  let hit=0;for(let a=0;a<48;a++){const t=a/48*6.283,i=Math.floor(C+Math.cos(t)*N*.44),j=Math.floor(C+Math.sin(t)*N*.44);if(dist(px(i,j),bg[q(i,j)])>30)hit++}if(hit<29)return null;
+  // where the disc is: everything that isn't the background around it
+  let x0=N,y0=N,x1=0,y1=0;for(let j=0;j<N;j++)for(let i=0;i<N;i++)if(dist(px(i,j),bg[q(i,j)])>30){x0=Math.min(x0,i);x1=Math.max(x1,i);y0=Math.min(y0,j);y1=Math.max(y1,j)}
+  const w=x1-x0+1,h=y1-y0+1,sz=Math.max(w,h),cx=(x0+x1+1)/2,cy=(y0+y1+1)/2,k=img.width/N,kk=img.height/N;
+  return{x:(cx-sz/2)*k,y:(cy-sz/2)*kk,w:sz*k,h:sz*kk}}catch(e){return null}}
 function discCanvas(img,box,N=1024){const c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.save();x.beginPath();x.arc(N/2,N/2,N/2,0,7);x.clip();
   if(box)x.drawImage(img,box.x,box.y,box.w,box.h,0,0,N,N);else{const s=Math.min(img.width,img.height);x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,N,N)}x.restore();return c}
 // a clear plastic sleeve: the disc inside (or nothing), with a little shine
@@ -719,11 +729,16 @@ function plasticCanvas(disc,W=1024){const c=document.createElement('canvas');c.w
 function makeClear(m){if(m.userData.clear)return;m.userData.clear=1;const pl=new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.18,roughness:.15,metalness:0,depthWrite:false});pl.userData.own=true;[2,3,5].forEach(i=>m.material[i]=pl);
   [0,1].forEach(i=>{const mm=m.material[i];mm.transparent=true;mm.roughness=.15;mm.alphaTest=.01})}
 function vinylCanvas(it,lab,side){
-  const N=1024,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),C=N/2,LR=N*(it.k==='lp'?.168:.25);
-  x.fillStyle='#0b0b0c';x.beginPath();x.arc(C,C,C,0,7);x.fill();
-  for(let r=LR+6;r<C-8;r+=1.6){x.strokeStyle=`rgba(255,255,255,${(r%9<1.6?.05:.018)})`;x.lineWidth=.8;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}
+  const N=1024,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),C=N/2,LR=N*(it.k==='seven'?.25:.168);
+  const V=vinylLook(it),light=lum(V.base)>.35,rnd=rng(hash(it.id)+3);
+  x.save();if(V.clear)x.globalAlpha=.5;x.fillStyle=V.base;x.beginPath();x.arc(C,C,C,0,7);x.fill();
+  if(V.fx){x.save();x.beginPath();x.arc(C,C,C,0,7);x.clip();const sc=V.second||(light?shade(V.base,.6):'#f2f0ea');
+    if(V.fx==='marble'){x.filter='blur(18px)';for(let i=0;i<26;i++){x.fillStyle=i%2?sc:shade(V.base,1.25);x.globalAlpha=(V.clear?.25:.55);x.beginPath();x.ellipse(rnd()*N,rnd()*N,40+rnd()*160,20+rnd()*70,rnd()*3,0,7);x.fill()}x.filter='none'}
+    else for(let i=0;i<420;i++){x.fillStyle=i%3?sc:'#111';x.globalAlpha=.85;const r=2+rnd()*rnd()*16;x.beginPath();x.arc(rnd()*N,rnd()*N,r,0,7);x.fill()}x.restore()}
+  x.restore();
+  for(let r=LR+6;r<C-8;r+=1.6){x.strokeStyle=light?`rgba(0,0,0,${(r%9<1.6?.07:.03)})`:`rgba(255,255,255,${(r%9<1.6?.05:.018)})`;x.lineWidth=.8;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}
   // the gaps between tracks, the run-in and run-out grooves, and the light across the vinyl
-  if(it.k==='lp')for(let k=1;k<5;k++){const r=LR+18+(C-LR-30)*k/5;x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=2.4;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}
+  if(it.k!=='seven')for(let k=1;k<5;k++){const r=LR+18+(C-LR-30)*k/5;x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=2.4;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}
   [C-10,LR+14].forEach(r=>{x.strokeStyle='rgba(255,255,255,.08)';x.lineWidth=3;x.beginPath();x.arc(C,C,r,0,7);x.stroke()});
   const g=x.createConicGradient?x.createConicGradient(.6,C,C):null;if(g){g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.08,'rgba(255,255,255,.09)');g.addColorStop(.16,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,0)');g.addColorStop(.58,'rgba(255,255,255,.07)');g.addColorStop(.66,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(C,C,C,0,7);x.arc(C,C,LR,0,7,true);x.fill()}
   x.save();x.beginPath();x.arc(C,C,LR,0,7);x.clip();
@@ -732,21 +747,23 @@ function vinylCanvas(it,lab,side){
     setF(x,'600 X Oswald,"Arial Narrow",sans-serif',34*sc,.12);x.fillText(it.a.toUpperCase(),C,C-LR*.55,LR*1.5);
     setF(x,'400 X "Instrument Serif",Georgia,serif',40*sc,0);x.fillText(it.k==='seven'?(it.t.split(' / ')[side%2]||it.t.split(' / ')[0]).trim():it.t.split(' = ')[0],C,C+LR*.45,LR*1.6);
     setF(x,'500 X "IBM Plex Mono",monospace',22*sc,0);x.fillText(`${it.c.split(',')[0]} · ${'ABCD'[side]}`,C,C+LR*.72,LR*1.2);x.fillText(it.k==='lp'?'33⅓':'45 RPM',C-LR*.62,C,LR*.5)}
-  x.restore();x.fillStyle='#050505';x.beginPath();x.arc(C,C,N*(it.k==='lp'?.006:.0105),0,7);x.fill();
+  x.restore();x.fillStyle='#050505';x.beginPath();x.arc(C,C,N*(it.k==='seven'?.0105:.006),0,7);x.fill();
   // the cap facing the front of the sleeve shows its texture upside down; turn the front side round
   const t=texOf(c);t.center.set(.5,.5);if(side%2===0)t.rotation=Math.PI;return t;
 }
 function addRecords(m){const it=m.userData.it;if(m.recs||!hasRecord(it))return m.recs;const D=dims(it),R=D.h*.475,n=recCount(it);
-  const mat=()=>new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35,metalness:.1,envMapIntensity:.6});
-  m.recs=[...Array(n)].map((_,k)=>{const rec=new THREE.Mesh(new THREE.CylinderGeometry(R,R,.0045,128),[new THREE.MeshStandardMaterial({color:0x111111,roughness:.4}),mat(),mat()]);
+  // the record's own colour until its picture is ready, so it never flashes white
+  let mat=()=>new THREE.MeshStandardMaterial({color:new THREE.Color(isPicDisc(it)?'#2a2a2a':vinylLook(it).base).convertSRGBToLinear(),roughness:.35,metalness:.1,envMapIntensity:.6});
+  const V=vinylLook(it);if(V.clear&&!isPicDisc(it)){const m0=mat;mat=()=>{const q=m0();q.transparent=true;q.roughness=.12;return q}}
+  m.recs=[...Array(n)].map((_,k)=>{const rec=new THREE.Mesh(new THREE.CylinderGeometry(R,R,.0045,128),[new THREE.MeshStandardMaterial({color:new THREE.Color(isPicDisc(it)?'#222':V.base).convertSRGBToLinear(),roughness:.4,transparent:V.clear,opacity:V.clear?.6:1}),mat(),mat()]);
     rec.rotation.z=-Math.PI/2;rec.visible=false;rec.userData={o:0,on:0,D,dir:k?-1:1};rec.castShadow=true;m.add(rec);return rec});
-  if(isPicDisc(it))discFaces(m).then(F=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const c=F[side]||F[side%2?side-1:side+1]||F[0];if(!c)return;const t=texOf(c);t.center.set(.5,.5);if(side%2===0)t.rotation=Math.PI;rec.material[f].map=t;rec.material[f].needsUpdate=true})));
-  else findLabels(it).then(L=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const img=L[side]||(side%2?L[side-1]:null)||null;rec.material[f].map=vinylCanvas(it,img,side);rec.material[f].needsUpdate=true})));
+  if(isPicDisc(it))discFaces(m).then(F=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const c=F[side]||F[side%2?side-1:side+1]||F[0];if(!c){rec.material[f].map=vinylCanvas(it,null,side);rec.material[f].color.set(0xffffff);rec.material[f].needsUpdate=true;return}const t=texOf(c);t.center.set(.5,.5);if(side%2===0)t.rotation=Math.PI;rec.material[f].map=t;rec.material[f].color.set(0xffffff);rec.material[f].needsUpdate=true})));
+  else findLabels(it).then(L=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const img=L[side]||(side%2?L[side-1]:null)||null;rec.material[f].map=vinylCanvas(it,img,side);rec.material[f].color.set(0xffffff);rec.material[f].needsUpdate=true})));
   return m.recs}
 // the two sides of a picture disc: from its clear sleeve's front and back, else the listing's scans of the bare disc
 async function discFaces(m){const it=m.userData.it,u=m.userData;if(u.discA)return[u.discA,u.discB||null];const R=QS.roles(it.r),L=R.list||[],out=[];
   for(let n=0;n<L.length&&out.length<2;n++){const e=L[n];if(e.w&&e.h&&Math.abs(e.w/e.h-1)>.12)continue;const img=await firstImg(srcFor(it,n));const b=img&&discIn(img);if(b)out.push(discCanvas(img,b,1024))}
-  if(!out.length){const img=await firstImg(srcFor(it,0));if(img)out.push(discCanvas(img,null,1024))}return out}
+  return out}
 const recsOut=m=>!!(m.recs&&m.recs[0].userData.on);
 function slideRecord(m,on){const rs=addRecords(m);if(!rs)return;rs.forEach(r=>{r.userData.on=on?1:0;if(on)r.visible=true});$('#cRec').textContent=on?'Put '+(rs.length>1?'them':'it')+' back':'Take the record'+(rs.length>1?'s':'')+' out';flyTo(m)}
 // each comes out to its side and stays there when the sleeve is turned over: it holds its place in the world, not on the sleeve
