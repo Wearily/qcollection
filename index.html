@@ -348,9 +348,9 @@ const SLV={emi:{f:'sleeves/emi-front.png',b:'sleeves/emi-back.png',col:'#c2363e'
   elektra:{f:'sleeves/elektra.png',b:'sleeves/elektra.png',col:'#8c9048',hf:[.478,.491,.238],hb:[.478,.491,.238]},
   plain:{col:'#ece8de',hf:[.5,.5,.205],hb:[.5,.5,.205]}};
 function sleeveOf(it){
-  if(!it||it.k!=='seven')return null;const N=it.notes||[];
+  if(!it||it.k!=='seven')return null;const N=it.notes||[],pk=(QS.roles(it.r).picked||{}).sleeve;if(pk!==undefined)return pk||null;
   const cond=it.sc||(N.find(n=>/sleeve/i.test(n[0]))||[])[1]||'',note=[it.no,...N.filter(n=>/note/i.test(n[0])).map(n=>n[1])].filter(Boolean).join(' ');
-  if(/company|generic/i.test(cond)||/company sleeve|generic\s+(\w+\s+)?sleeve/i.test(note))return/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':null;
+  if(/company|generic/i.test(cond)||/company sleeve|generic\s+(\w+\s+)?sleeve/i.test(note))return/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain';
   // singles that came with no sleeve sit in a plain white paper one
   return/no cover|no sleeve/i.test(cond)||/^no (sleeve|cover)\b/i.test(note.trim())?'plain':null;
 }
@@ -366,11 +366,19 @@ function sleeveCanvas(it,side){
     // the front shows the A-side label through the hole, the back the B-side (Discogs' second image)
     const lab=await firstImg(side==='b'?backLabelSrcs(it):labelSrcs(it));
     x.save();x.beginPath();x.arc(cx,cy,R*1.03,0,7);x.clip();
-    if(lab){const k=Math.max(R*2.25/lab.width,R*2.25/lab.height);x.drawImage(lab,cx-lab.width*k/2,cy-lab.height*k/2,lab.width*k,lab.height*k)}
+    if(lab){const L=labelOnly(lab);if(L)lab=L;const k=Math.max(R*2.25/lab.width,R*2.25/lab.height);x.drawImage(lab,cx-lab.width*k/2,cy-lab.height*k/2,lab.width*k,lab.height*k)}
     else{x.fillStyle=side==='b'?'#d9d2c3':'#e8e1d0';x.fillRect(cx-R*1.1,cy-R*1.1,R*2.2,R*2.2);x.fillStyle='#121212';x.beginPath();x.arc(cx,cy,R*.09,0,7);x.fill()}
     x.restore();if(sl)x.drawImage(sl,0,0,W,H);return c})();
   slvImg.set(key,p);return p;
 }
+// a scan of the whole record, not just its label: cut the label out (the label is bright, the vinyl round it dark)
+function labelOnly(img){try{
+  const N=200,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.drawImage(img,0,0,N,N);const d=x.getImageData(0,0,N,N).data;
+  const ring=f=>{let s=0,n=0;for(let a=0;a<64;a++){const px=Math.round(N/2+Math.cos(a/64*6.283)*f*N),py=Math.round(N/2+Math.sin(a/64*6.283)*f*N);if(px<0||py<0||px>=N||py>=N)continue;const o=(py*N+px)*4;s+=.3*d[o]+.59*d[o+1]+.11*d[o+2];n++}return n?s/n:255};
+  if(ring(.42)>70||ring(.38)>70)return null;let edge=0;for(let f=.16;f<.4;f+=.01){if(ring(f)<60&&ring(f+.02)<60){edge=f;break}}
+  if(!edge||ring(Math.max(.13,edge-.05))<90)return null;
+  const s=Math.min(img.width,img.height),r=edge*s,o=document.createElement('canvas');o.width=o.height=Math.round(2*r);
+  o.getContext('2d').drawImage(img,img.width/2-r,img.height/2-r,2*r,2*r,0,0,o.width,o.height);return o}catch(e){return null}}
 // a plain white paper sleeve: centre hole and a thumb cut, both see-through
 let plainC=null;
 function plainSleeve(){
@@ -386,7 +394,8 @@ function sleeveTex(c){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEn
 // an image on the listing by position: 0 is the main cover; others come from Discogs, or from this repo's images/ folder
 const srcFor=(it,n)=>{if(n==null||n===false)return[];if(n===0)return[coverSrc(it),localSrc(it)].filter(Boolean);const im=(QS.imagesOf(it.r)||[])[n];return[im&&im.u,`images/${it.r}/${n}.jpg`].filter(Boolean)};
 const labelSrcs=it=>{const R=QS.roles(it.r);return R.label!=null?srcFor(it,R.label):[it.cv,localSrc(it)].filter(Boolean)};
-const backLabelSrcs=it=>{const R=QS.roles(it.r);return R.labelB!=null?srcFor(it,R.labelB):[]};
+// a one-image listing (a promo with the same song both sides) shows its one label on both sides
+const backLabelSrcs=it=>{const R=QS.roles(it.r);return R.labelB!=null&&!(R.list&&R.labelB>=R.list.length)?srcFor(it,R.labelB):labelSrcs(it)};
 // wait (briefly) for a listing's image list, so picks can be used
 const withImages=(it,fn)=>{let done=0;const go=()=>{if(!done){done=1;fn(QS.roles(it.r))}};QS.picksReady.then(()=>QS.hurryImages(it.r,go));setTimeout(go,6000)};
 const loadFirst=(srcs,cb)=>{const next=()=>{const s=srcs.shift();if(!s)return cb(null);const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';img.onload=()=>cb(img);img.onerror=next;img.src=s};next()};

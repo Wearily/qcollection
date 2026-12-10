@@ -1,7 +1,7 @@
 {
  "5518197": {
-  "label": 2,
-  "labelB": 3
+  "label": 4,
+  "labelB": 5
  },
  "3231007": {
   "label": 2,
@@ -146,5 +146,57 @@
  },
  "2701783": {
   "back": 4
+ },
+ "475596": {
+  "back": 3
+ },
+ "612780": {
+  "back": 3
+ },
+ "1384294": {
+  "back": 3
+ },
+ "2014462": {
+  "back": 2
+ },
+ "2275874": {
+  "back": 5
+ },
+ "2367737": {
+  "back": 3
+ },
+ "2879415": {
+  "back": 3
+ },
+ "3293455": {
+  "back": 3
+ },
+ "3527729": {
+  "back": 3
+ },
+ "3560374": {
+  "back": 4
+ },
+ "5889113": {
+  "back": 3
+ },
+ "7518572": {
+  "back": 3
+ },
+ "839956": {
+  "back": 4
+ },
+ "2523883": {
+  "back": null,
+  "note": "Bootleg in a plain white sleeve with a coloured insert on the front; no scan of the back."
+ },
+ "3031855": {
+  "sleeve": "elektra",
+  "label": 0,
+  "labelB": 1
+ },
+ "1816228": {
+  "label": 0,
+  "labelB": 1
  }
 }
