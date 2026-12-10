@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wantlist sheet</title>
+<meta name="description" content="Queen wantlist read live from Discogs, joined with hand-entered prices, series and album eras.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working collector's ledger — exact, dense, nothing decorative.
+   IDEA: the Aggregate tab of the Discogs sheet, kept alive by the Discogs API instead of a pasted CSV.
+   PICTURE: the sheet itself, same columns and header colours, prices shaded green to red.
+   COLOUR and TYPE: sheet grey, pink for hand-entered columns, yellow for calculated ones; Arial like the sheet, Instrument Serif title.
+   LAYOUT: one toolbar row of totals and filters, then the full-height sheet that scrolls both ways. */
+:root{color-scheme:light;--grid:#e2e3e3;--head:#cccccc;--pink:#c27ba0;--yellow:#ffff00;--band:#f8f8f8;--ink:#1f1f1f;--mute:#5f6368;--blue:#1a73e8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#fff;color:var(--ink);font:13px/1.35 Arial,"Helvetica Neue",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;border-bottom:1px solid var(--grid);background:#f9fbfd}
+.top h1{margin:0;font:400 28px/1 "Instrument Serif",Georgia,serif;white-space:nowrap}
+.nav a{color:var(--mute);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:999px;white-space:nowrap}
+.nav a:hover{background:#e8eaed}.nav a[aria-current]{background:#1f1f1f;color:#fff}
+.figs{display:flex;flex-wrap:wrap;gap:4px 16px;margin-left:auto;font-size:13px;color:var(--mute)}
+.figs b{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs input{width:52px;min-height:26px;padding:0 4px;border:1px solid #c4c7c5;border-radius:4px;font-size:13px;text-align:right}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--grid)}
+.bar input[type=search]{flex:0 1 260px;min-height:34px;padding:0 12px;border:1px solid #c4c7c5;border-radius:999px;font-size:16px}
+.bar select{min-height:34px;padding:0 8px;border:1px solid #c4c7c5;border-radius:6px;background:#fff;max-width:180px}
+.bar label{display:inline-flex;align-items:center;gap:6px;min-height:34px;white-space:nowrap;cursor:pointer}
+.bar input[type=checkbox]{width:16px;height:16px;accent-color:#1f1f1f}
+.seg{display:inline-flex;border:1px solid #c4c7c5;border-radius:999px;overflow:hidden}
+.seg button{min-height:32px;padding:0 12px;border:0;background:#fff;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:#1f1f1f;color:#fff}
+#status{margin-left:auto;color:var(--mute);white-space:nowrap}
+#status.warn{color:#b3261e}
+.edits{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;background:#fef7e0;border-bottom:1px solid #f9e3a4}
+.edits b{font-weight:600}
+.edits button,.edits a{min-height:32px;padding:0 12px;border:1px solid #1f1f1f;border-radius:999px;background:#1f1f1f;color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;font-size:13px}
+.edits .ghost{background:transparent;color:#1f1f1f}
+.tokb{min-height:32px;padding:0 12px;border:1px solid #c4c7c5;border-radius:999px;background:#fff;cursor:pointer;white-space:nowrap}
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgba(20,20,18,.45)}
+.sheet{width:min(440px,100%);background:#fff;border-radius:14px;padding:22px 24px 18px;box-shadow:0 30px 80px rgba(0,0,0,.3);display:grid;gap:12px}
+.sheet h2{margin:0;font:400 28px/1.1 "Instrument Serif",Georgia,serif}.sheet p{margin:0;color:var(--mute)}
+.sheet input{width:100%;min-height:42px;padding:0 12px;border:1px solid #c4c7c5;border-radius:8px;font:14px ui-monospace,Menlo,monospace}
+.sheet .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.sheet button{min-height:38px;padding:0 16px;border-radius:999px;border:1px solid #1f1f1f;background:#1f1f1f;color:#fff;cursor:pointer}.sheet button.ghost{background:#fff;color:#1f1f1f;border-color:#c4c7c5}
+@media(max-width:700px){.figs{margin-left:0}#status{margin-left:0}}
+</style>
+<header class="top">
+  <h1>Wantlist</h1>
+  <nav class="nav"><a href="./">Shelf</a><a href="./#wantlist">Wantlist shelf</a><a href="wantlist.html" aria-current="page">Wantlist sheet</a></nav>
+  <div class="figs" id="figs"></div>
+</header>
+<div class="bar">
+  <div class="seg" role="group" aria-label="Which list">
+    <button id="vWant" aria-pressed="true">Wanted</button><button id="vGone" aria-pressed="false">Bought or removed</button>
+  </div>
+  <input type="search" id="q" placeholder="Search title, notes, cat#" aria-label="Search the wantlist" autocomplete="off">
+  <select id="fFmt" aria-label="Format"></select>
+  <select id="fSer" aria-label="Series"></select>
+  <select id="fEra" aria-label="Album era"></select>
+  <label><input type="checkbox" id="fFam" checked> Queen verse only</label>
+  <label><input type="checkbox" id="fNeed"> Needs values</label>
+  <label><input type="checkbox" id="fHid"> Hidden columns</label>
+  <button class="tokb" id="tokB">Discogs token</button>
+  <span id="status">Asking Discogs…</span>
+</div>
+<div class="edits" id="edits" hidden>
+  <span><b id="eN"></b> not on GitHub yet. Copy the CSV, then paste it over <code>supplementary.csv</code> on GitHub and commit.</span>
+  <button id="eCopy">Copy CSV</button>
+  <button class="ghost" id="eDown">Download CSV</button>
+  <a class="ghost" id="eGit" target="_blank" rel="noopener">Open on GitHub ↗</a>
+  <button class="ghost" id="eDrop">Discard changes</button>
+</div>
+
+<style>
+.wrap{flex:1;overflow:auto;position:relative}
+table{border-collapse:separate;border-spacing:0;font-size:13px;min-width:100%}
+th,td{border-right:1px solid var(--grid);border-bottom:1px solid var(--grid);padding:2px 5px;height:24px;white-space:nowrap;text-align:left;vertical-align:middle;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+thead th{max-width:150px;position:sticky;top:0;z-index:2;background:var(--head);font-weight:700;font-size:13px;height:30px;cursor:pointer;user-select:none;border-bottom:2px solid #bdbdbd}
+thead th.p{background:var(--pink)}thead th.y{background:var(--yellow)}thead th.g{font-weight:400;color:var(--mute);cursor:default;background:#f8f9fa;text-align:center}
+thead th[aria-sort=ascending]::after{content:" ▲";font-size:9px}thead th[aria-sort=descending]::after{content:" ▼";font-size:9px}
+tbody tr:nth-child(even) td{background:var(--band)}
+tbody tr:hover td{background:#e8f0fe}
+td.g{background:#f8f9fa!important;color:var(--mute);text-align:center;font-size:11px;min-width:38px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+td.im{padding:1px 3px;width:30px}td.im img{width:26px;height:26px;object-fit:cover;display:block;border-radius:2px;background:#eee}
+td.ed{cursor:cell;position:relative}
+td.ed.mod::before{content:"";position:absolute;right:0;top:0;border:5px solid transparent;border-top-color:var(--blue);border-right-color:var(--blue)}
+td.av{color:#b3261e;font-style:italic}
+td a{color:var(--blue)}
+td.t{max-width:220px}td.no{max-width:300px}
+td input{width:100%;min-width:90px;height:22px;border:2px solid var(--blue);padding:0 3px;font:13px Arial,sans-serif;background:#fff}
+.empty{padding:40px;text-align:center;color:var(--mute)}
+</style>
+<div class="wrap" id="wrap"><table id="tbl"><thead id="th"></thead><tbody id="tb"></tbody></table><p class="empty" id="msg">Loading your wantlist…</p></div>
+<div class="modal" id="tokM" hidden><form class="sheet" id="tokF" aria-labelledby="tokH">
+  <h2 id="tokH">Discogs token</h2>
+  <p>Saved only in this browser, never on GitHub. It lets the page read your Queen folder and notes, and fill in Discogs' VG+ suggested price for new wants.</p>
+  <p>Make one at <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com/settings/developers</a>.</p>
+  <input id="tokI" autocomplete="off" spellcheck="false" placeholder="Paste token" aria-label="Discogs personal token">
+  <div class="row"><button type="button" class="ghost" id="tokClear">Remove</button><button type="button" class="ghost" id="tokX">Cancel</button><button>Save and reload</button></div>
+</form></div>
+<datalist id="dlSer"></datalist><datalist id="dlEra"></datalist><datalist id="dlCty"></datalist>
+
+<script src="discogs.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),{store}=QS;
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SUPP=['Country','Discogs Recommended Price (USD)','Adrian Price Est','(Series)','Album Era'];
+const NUMF=new Set(['Discogs Recommended Price (USD)','Adrian Price Est']);
+
+/* ---------- the CSV of hand-entered values ---------- */
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(v=>v!==''))}
+const csvCell=v=>/[",\n]/.test(v=String(v==null?'':v))?'"'+v.replace(/"/g,'""')+'"':v;
+let supp=new Map(),suppOrder=[];
+let edits=(()=>{try{return JSON.parse(store.get('qs-supp-edits')||'{}')||{}}catch(e){return{}}})();
+const saveEdits=()=>store.set('qs-supp-edits',JSON.stringify(edits));
+async function loadSupp(){
+  const r=await fetch('supplementary.csv',{cache:'no-store'}).catch(()=>null);if(!r||!r.ok)return;
+  const rows=parseCSV(await r.text()),head=rows.shift()||[],ix=f=>head.indexOf(f);
+  supp=new Map();suppOrder=[];
+  rows.forEach(r=>{const id=parseInt(r[ix('release_id')],10);if(!id)return;const o={};SUPP.forEach(f=>o[f]=(r[ix(f)]||'').trim());supp.set(id,o);suppOrder.push(id)});
+  // changes now saved on GitHub no longer count as pending
+  Object.keys(edits).forEach(id=>{const s=supp.get(+id);if(!s)return;Object.keys(edits[id]).forEach(f=>{if(String(edits[id][f])===s[f])delete edits[id][f]});if(!Object.keys(edits[id]).length)delete edits[id]});saveEdits();
+}
+// a value: your pending change, else the CSV, else null meaning "Add Values!"
+function val(id,f){const e=edits[id];if(e&&f in e)return e[f];const s=supp.get(id);if(s)return s[f];return e?'':null}
+const known=id=>supp.has(id)||!!edits[id];
+function csvText(){
+  const ids=[...suppOrder,...Object.keys(edits).map(Number).filter(id=>!supp.has(id))];
+  return['release_id',...SUPP].join(',')+'\n'+ids.map(id=>[id,...SUPP.map(f=>val(id,f)||'')].map(csvCell).join(',')).join('\n')+'\n';
+}
+
+/* ---------- columns, as in the Aggregate tab ---------- */
+let gbp=+(store.get('qs-gbp')||0)||0.767;
+const simp=f=>{const s=f.toLowerCase();return/box[ ]?set/.test(s)?'Box Set':/lp/.test(s)?'LP':/12"/.test(s)?'12"':/7"/.test(s)?'7"':/blu[- ]?ray/.test(s)?'Blu-Ray':/dvd/.test(s)?'DVD':/cd/.test(s)?'CD':/vhs/.test(s)?'VHS':/cassette/.test(s)?'Cassette':''};
+const money=(v,sym='$')=>v===''||v==null||isNaN(v)?'':sym+(+v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const num=v=>v===''||v==null||isNaN(+v)?null:+v;
+// green for cheap, white around $25, red from $100 up, like the sheet's colour scale
+function heat(v){if(v==null)return'';const g=[87,187,138],w=[255,255,255],r=[230,124,115];let a,b,t;
+  if(v<=25){a=g;b=w;t=Math.max(0,v)/25}else{a=w;b=r;t=Math.min(1,(v-25)/75)}
+  return`background:rgb(${a.map((x,i)=>Math.round(x+(b[i]-x)*t)).join(',')})!important`}
+const COLS=[
+  {k:'id',h:'release_id',c:'',n:1,v:r=>r.r},
+  {k:'bought',h:'BOUGHT',c:'',hid:1,v:r=>r.gone?'TRUE':'FALSE'},
+  {k:'img',h:'Image',c:'p',v:r=>r.th,img:1},
+  {k:'t',h:'Release Title',c:'',v:r=>r.t,cl:'t'},
+  {k:'a',h:'Artist',c:'',hid:1,v:r=>r.araw||r.a},
+  {k:'c',h:'Cat#',c:'',hid:1,v:r=>r.c},
+  {k:'cty',h:'Country',c:'p',f:'Country',dl:'dlCty'},
+  {k:'y',h:'Year',c:'',n:1,v:r=>r.y||''},
+  {k:'l',h:'Label',c:'',hid:1,v:r=>r.l},
+  {k:'ln',h:'Label (Normalized)',c:'y',v:r=>(r.l||'').split(',')[0]},
+  {k:'dp',h:'BAD Discogs Recommended Price (USD)',c:'p',f:'Discogs Recommended Price (USD)',money:1},
+  {k:'ep',h:'Adrian Price Est',c:'p',f:'Adrian Price Est',money:1},
+  {k:'gbp',h:'GBP',c:'y',n:1,v:r=>{const e=num(val(r.r,'Adrian Price Est'));return e>0?e*gbp:''},money:'£',heatOf:r=>num(val(r.r,'Adrian Price Est'))},
+  {k:'fr',h:'Format (Raw)',c:'',hid:1,v:r=>r.f},
+  {k:'fs',h:'Format (Simplified)',c:'y',v:r=>simp(r.f),cen:1},
+  {k:'ser',h:'(Series)',c:'p',f:'(Series)',dl:'dlSer'},
+  {k:'no',h:'Notes',c:'',v:r=>r.note,cl:'no'},
+  {k:'era',h:'Album Era',c:'p',f:'Album Era',dl:'dlEra'},
+  {k:'add',h:'Added',c:'',v:r=>r.dt},
+  {k:'link',h:'Link',c:'y',v:r=>r.r,link:1},
+  {k:'sort',h:'Sort',c:'y',n:1,v:r=>r.sortN},
+  {k:'qv',h:'Queen Verse?',c:'y',v:r=>r.fam?'TRUE':'FALSE',cen:1}
+];
+COLS.forEach(c=>{if(c.f){c.n=c.money?1:0;c.v=r=>{const x=val(r.r,c.f);return x==null?null:(c.money?num(x)??'':x)}}});
+
+/* ---------- state ---------- */
+let data=QS.cached()||{col:[],want:[],at:0},rows=[],view='want',sortK=null,sortDir=1;
+const F={q:'',fmt:'',ser:'',era:'',fam:true,need:false,hid:false};
+try{Object.assign(F,JSON.parse(store.get('qs-sheet-view')||'{}'),{q:''})}catch(e){}
+const saveView=()=>store.set('qs-sheet-view',JSON.stringify({...F,q:''}));
+
+function prepare(){
+  const famRow=it=>QS.isFamily(it);
+  if(view==='want'){
+    rows=data.want.map(it=>({...it,fam:famRow(it),note:(it.notes.find(n=>/note/i.test(n[0]))||[])[1]||''}));
+  }else{
+    // in the CSV but no longer wanted on Discogs: bought (it's in the collection) or removed
+    const want=new Set(data.want.map(w=>w.r)),seen=(()=>{try{return JSON.parse(store.get('qs-seen')||'{}')}catch(e){return{}}})();
+    rows=suppOrder.filter(id=>!want.has(id)).map(id=>{const c=data.col.find(x=>x.r===id),s=seen[id];
+      return{r:id,id:'g'+id,t:c?c.t:s?s[0]:'Release '+id,a:c?c.a:s?s[1]:'',araw:c?c.araw:s?s[1]:'',f:c?c.f:s?s[2]||'':'',l:c?c.l:'',c:c?c.c:'',y:c?c.y:0,dt:c?c.dt:'',th:c?c.th:'',gone:1,fam:true,
+        note:c?'In your collection':'Removed from wantlist'}});
+  }
+  // the sheet's Sort column: year, series, title, format, country, id
+  const key=r=>[String(r.y||0).padStart(4,'0'),(val(r.r,'(Series)')||'zzzz').toLowerCase().trim(),(r.t||'zzzz').toLowerCase().trim(),(simp(r.f)||'zzzz').toLowerCase(),(val(r.r,'Country')||'zzzz').toLowerCase().trim(),String(r.r).padStart(12,'0')].join('♦');
+  rows.forEach(r=>r._k=key(r));[...rows].sort((a,b)=>a._k<b._k?-1:a._k>b._k?1:0).forEach((r,i)=>r.sortN=i+1);
+  fillFilters();
+}
+function fillFilters(){
+  const opts=(sel,label,vals)=>{const cur=F[sel.id.slice(1).toLowerCase()];sel.innerHTML=`<option value="">${esc(label)}</option>`+vals.map(v=>`<option${v===cur?' selected':''}>${esc(v)}</option>`).join('')};
+  const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+  opts($('#fFmt'),'All formats',['LP','12"','7"','CD','DVD','Blu-Ray','Box Set','VHS','Cassette'].filter(f=>rows.some(r=>simp(r.f)===f)));
+  const allS=[...supp.values()],eds=Object.values(edits);
+  const ser=uniq([...allS.map(s=>s['(Series)']),...eds.map(e=>e['(Series)'])]),era=uniq([...allS.map(s=>s['Album Era']),...eds.map(e=>e['Album Era'])]),cty=uniq([...allS.map(s=>s.Country),...eds.map(e=>e.Country)]);
+  opts($('#fSer'),'All series',ser);opts($('#fEra'),'All album eras',era);
+  [['#dlSer',ser],['#dlEra',era],['#dlCty',cty]].forEach(([s,v])=>$(s).innerHTML=v.map(x=>`<option value="${esc(x)}">`).join(''));
+}
+
+/* ---------- drawing the sheet ---------- */
+function shown(){
+  const terms=F.q.toLowerCase().split(/\s+/).filter(Boolean);
+  let out=rows.filter(r=>(!F.fam||r.fam)&&(!F.fmt||simp(r.f)===F.fmt)&&(!F.ser||val(r.r,'(Series)')===F.ser)&&(!F.era||val(r.r,'Album Era')===F.era)&&(!F.need||!known(r.r))
+    &&(!terms.length||terms.every(t=>[r.t,r.a,r.c,r.l,r.f,r.note,r.r,...SUPP.map(f=>val(r.r,f))].join(' ').toLowerCase().includes(t))));
+  const col=COLS.find(c=>c.k===sortK);
+  if(col)out.sort((a,b)=>{let x=col.v(a),y=col.v(b);if(x==null||x==='')return 1;if(y==null||y==='')return -1;return(col.n?x-y:String(x).localeCompare(String(y)))*sortDir});
+  else out.sort((a,b)=>a.sortN-b.sortN);
+  return out;
+}
+function draw(){
+  const cols=COLS.filter(c=>F.hid||!c.hid),list=shown();
+  $('#th').innerHTML='<tr><th class="g" aria-hidden="true"></th>'+cols.map(c=>`<th class="${c.c}" data-k="${c.k}" title="${esc(c.h)}"${sortK===c.k?` aria-sort="${sortDir>0?'ascending':'descending'}"`:''}>${esc(c.k==='gbp'?'GBP/$'+gbp.toFixed(2):c.h)}</th>`).join('')+'</tr>';
+  $('#tb').innerHTML=list.map((r,i)=>'<tr data-id="'+r.r+'"><td class="g">'+(i+2)+'</td>'+cols.map(c=>{
+    const v=c.v(r);
+    if(c.img)return`<td class="im">${v?`<img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(v)}">`:''}</td>`;
+    if(c.link)return`<td class="n"><a href="https://www.discogs.com/release/${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a></td>`;
+    const ed=c.f&&view==='want',mod=ed&&edits[r.r]&&c.f in edits[r.r];
+    let cls=[c.cl,c.n?'n':'',ed?'ed':'',mod?'mod':''].filter(Boolean),style='',txt;
+    if(v==null){cls.push('av');txt='Add Values!'}
+    else if(c.money){txt=money(v,c.money==='£'?'£':'$');const h=c.heatOf?c.heatOf(r):num(v);style=heat(h)}
+    else txt=v;
+    if(c.cen)style+=';text-align:center';
+    return`<td${cls.length?` class="${cls.join(' ')}"`:''}${ed?` data-f="${esc(c.f)}" tabindex="0"`:''}${style?` style="${style}"`:''} title="${esc(txt)}">${esc(txt)}</td>`}).join('')+'</tr>').join('');
+  $('#msg').hidden=list.length>0;if(!list.length)$('#msg').textContent=data.at||rows.length?'Nothing matches these filters.':'Loading your wantlist…';
+  figs(list);editsBar();
+}
+function figs(list){
+  const est=list.map(r=>num(val(r.r,'Adrian Price Est'))).filter(v=>v>0),cap=+(store.get('qs-cap')||97),under=est.filter(v=>v<cap).reduce((a,b)=>a+b,0),all=est.reduce((a,b)=>a+b,0);
+  const fam=rows.filter(r=>r.fam).length,need=rows.filter(r=>!known(r.r)).length;
+  $('#figs').innerHTML=`<span><b>${list.length}</b> shown</span>`+(view==='want'?`<span><b>${rows.length}</b> wanted · <b>${fam}</b> Queen verse</span><span><b>${need}</b> need values</span>`:'')+
+    `<span>Estimates <b>${money(all)}</b></span><span>Under $<input id="cap" inputmode="decimal" value="${cap}" aria-label="Price cap"> <b>${money(under)}</b> · <b>${money(under*gbp,'£')}</b></span>`;
+  $('#cap').onchange=e=>{const v=parseFloat(e.target.value);if(v>0){store.set('qs-cap',String(v))}figs(shown())};
+}
+function editsBar(){
+  const n=Object.values(edits).reduce((a,e)=>a+Object.keys(e).length,0);$('#edits').hidden=!n;
+  $('#eN').textContent=n===1?'1 change':n+' changes';$('#eGit').href=`https://github.com/${QS.CONFIG.repo}/edit/main/supplementary.csv`;
+}
+
+/* ---------- editing the pink columns ---------- */
+let editing=null;
+function startEdit(td){
+  if(editing||!td||!td.dataset.f)return;const id=+td.parentNode.dataset.id,f=td.dataset.f,cur=val(id,f)||'',inp=document.createElement('input');
+  const dl={'(Series)':'dlSer','Album Era':'dlEra',Country:'dlCty'}[f];if(dl)inp.setAttribute('list',dl);if(NUMF.has(f))inp.inputMode='decimal';
+  inp.value=cur;td.textContent='';td.append(inp);inp.focus();inp.select();editing={td,id,f,cur};
+  const finish=keep=>{if(!editing)return;const e=editing;editing=null;
+    if(keep){let v=inp.value.trim();if(NUMF.has(f))v=v.replace(/[$,£\s]/g,'');if(v!==String(e.cur)||!known(id)){const s=supp.get(id);
+      if(s&&s[f]===v){if(edits[id]){delete edits[id][f];if(!Object.keys(edits[id]).length)delete edits[id]}}else{(edits[id]=edits[id]||{})[f]=v}saveEdits()}}
+    const y=document.querySelector('.wrap').scrollTop;draw();document.querySelector('.wrap').scrollTop=y;
+    const again=document.querySelector(`tr[data-id="${id}"] td[data-f="${CSS.escape(f)}"]`);again&&again.focus()};
+  inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();finish(true)}else if(ev.key==='Escape'){ev.preventDefault();finish(false)}else if(ev.key==='Tab'){finish(true)}};
+  inp.onblur=()=>finish(true);
+}
+$('#tb').addEventListener('click',e=>{const td=e.target.closest('td.ed');if(td)startEdit(td)});
+$('#tb').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('td.ed')){e.preventDefault();startEdit(e.target)}});
+$('#th').addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(!th)return;const k=th.dataset.k;
+  if(sortK!==k){sortK=k;sortDir=1}else if(sortDir>0)sortDir=-1;else sortK=null;draw()});
+$('#eCopy').onclick=async()=>{try{await navigator.clipboard.writeText(csvText());$('#eCopy').textContent='Copied'}catch(e){$('#eCopy').textContent='Copy failed, use Download'}setTimeout(()=>$('#eCopy').textContent='Copy CSV',2500)};
+$('#eDown').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csvText()],{type:'text/csv'}));a.download='supplementary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('#eDrop').onclick=()=>{edits={};saveEdits();prepare();draw()};
+
+/* ---------- filters ---------- */
+const bind=(id,k,ev='change',get=el=>el.value)=>{const el=$(id);if(el.type==='checkbox')el.checked=F[k];el.addEventListener(ev,()=>{F[k]=el.type==='checkbox'?el.checked:get(el);saveView();draw()})};
+bind('#fFmt','fmt');bind('#fSer','ser');bind('#fEra','era');bind('#fFam','fam');bind('#fNeed','need');bind('#fHid','hid');
+let qt=0;$('#q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{F.q=e.target.value;draw()},150)});
+const setView=v=>{view=v;$('#vWant').setAttribute('aria-pressed',v==='want');$('#vGone').setAttribute('aria-pressed',v==='gone');prepare();draw();if(v==='gone')nameGone()};
+// releases that left the wantlist before this page saw them get their names looked up once, then remembered
+let naming=false;
+async function nameGone(){
+  if(naming)return;naming=true;
+  const seen=(()=>{try{return JSON.parse(store.get('qs-seen')||'{}')}catch(e){return{}}})();
+  const todo=rows.filter(r=>/^Release \d+$/.test(r.t)).map(r=>r.r);
+  for(const id of todo){
+    if(view!=='gone')break;
+    try{const d=await QS.api('/releases/'+id);seen[id]=[d.title||'Release '+id,(d.artists||[]).map(a=>a.name).join(', '),(d.formats||[]).map(f=>[f.name,...(f.descriptions||[])].join(', ')).join(' + ')];
+      store.set('qs-seen',JSON.stringify(seen));status(`Naming bought or removed releases: ${todo.indexOf(id)+1} of ${todo.length}`);
+      if(!editing&&view==='gone'){const y=$('#wrap').scrollTop;prepare();draw();$('#wrap').scrollTop=y}}catch(e){}
+    await QS.sleep(QS.token?1200:2600);
+  }
+  naming=false;if(view==='gone'&&todo.length)status('Live from Discogs · '+when(data.at));
+}
+$('#vWant').onclick=()=>setView('want');$('#vGone').onclick=()=>setView('gone');
+
+/* ---------- Discogs ---------- */
+function status(s,warn){const el=$('#status');el.textContent=s;el.classList.toggle('warn',!!warn)}
+const when=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+// new releases on the wantlist get their country (and, with a token, the VG+ suggested price) looked up once
+async function fillNew(){
+  const todo=data.want.filter(w=>!supp.has(w.r)&&!(edits[w.r]&&edits[w.r].Country));
+  for(const w of todo){
+    try{const d=await QS.api('/releases/'+w.r);if(d.country){(edits[w.r]=edits[w.r]||{}).Country=d.country}
+      if(QS.token){const p=await QS.api('/marketplace/price_suggestions/'+w.r).catch(()=>null);const vg=p&&p['Very Good Plus (VG+)'];if(vg&&vg.value)edits[w.r]['Discogs Recommended Price (USD)']=String(Math.round(vg.value*100)/100)}
+      saveEdits();status(`Looking up new releases: ${todo.indexOf(w)+1} of ${todo.length}`);
+      const y=$('#wrap').scrollTop;if(!editing){prepare();draw();$('#wrap').scrollTop=y}}catch(e){}
+    await QS.sleep(QS.token?1200:2600);
+  }
+  if(todo.length)status('Live from Discogs · '+when(data.at));
+}
+async function start(){
+  await loadSupp();prepare();draw();
+  fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(d=>{if(d&&d.rates&&d.rates.GBP){gbp=d.rates.GBP;store.set('qs-gbp',String(gbp));draw()}}).catch(()=>{});
+  try{data=await QS.fetchAll(s=>status(s));status('Live from Discogs · '+when(data.at));prepare();draw();fillNew()}
+  catch(e){status(data.at?`${e.message} Showing your saved copy from ${when(data.at)}.`:e.message,true);if(!data.at)$('#msg').textContent=e.message}
+}
+$('#tokB').textContent=QS.token?'Token saved':'Add Discogs token';
+$('#tokB').onclick=()=>{$('#tokI').value=QS.token;$('#tokM').hidden=false;setTimeout(()=>$('#tokI').focus(),30)};
+const tokClose=()=>{$('#tokM').hidden=true;$('#tokB').focus()};
+$('#tokX').onclick=tokClose;$('#tokM').addEventListener('keydown',e=>{if(e.key==='Escape')tokClose()});
+$('#tokClear').onclick=()=>{QS.setToken('');location.reload()};
+$('#tokF').onsubmit=e=>{e.preventDefault();QS.setToken($('#tokI').value);location.reload()};
+start();
+}
+</script>
+</body>
+</html>

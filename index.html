@@ -63,6 +63,7 @@ button,input{font:inherit;color:inherit}
 .tabs button small{font-size:12px;opacity:.7;margin-left:2px}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 #stat.warn{color:#b5532f}
+.sheetl{font-size:13px;color:var(--mute);white-space:nowrap;text-decoration:none;padding:6px 10px;border-radius:999px}.sheetl:hover{background:var(--field);color:var(--ink)}
 .modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgba(20,20,18,.45);animation:fade .2s}
 .sheet{width:min(460px,100%);background:var(--ivory);color:var(--char);border-radius:20px;padding:26px 28px 22px;box-shadow:0 40px 100px rgba(0,0,0,.35);display:grid;gap:14px}
 .sheet h2{font-size:32px}.sheet p{margin:0;font-size:14px;color:#55553f}
@@ -72,6 +73,7 @@ button,input{font:inherit;color:inherit}
 .btn.ghost{background:transparent;color:var(--char);border-color:rgba(30,30,28,.3)}
 .sheet a{color:inherit}
 @media(max-width:1060px){#stat{display:none}}
+@media(max-width:900px){.sheetl{display:none}}
 @media(max-width:760px){.brand h1{display:none}}
 @media(max-width:520px){.brand svg{display:none}.bar{gap:10px;flex-wrap:wrap}.tools{flex-basis:100%}.srch{flex:1}}
 </style>
@@ -83,6 +85,7 @@ button,input{font:inherit;color:inherit}
       <button role="tab" id="tabC" aria-selected="true" data-tab="collection">Collection <small id="nC"></small></button>
       <button role="tab" id="tabW" aria-selected="false" data-tab="wantlist">Wantlist <small id="nW"></small></button>
     </div>
+    <a class="sheetl" href="wantlist.html">Wantlist sheet ↗</a>
     <span id="stat">Asking Discogs…</span>
   </div>
   <div class="tools">
@@ -173,6 +176,7 @@ button,input{font:inherit;color:inherit}
   </form>
 </div>
 
+<script src="discogs.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
@@ -180,7 +184,7 @@ button,input{font:inherit;color:inherit}
 {
 const $=s=>document.querySelector(s);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const store=QS.store;
 if(!window.THREE){$('#loading').textContent='The 3D library could not load. Check your connection and reload.';throw 0}
 
 /* ---------- formats ---------- */
@@ -206,51 +210,8 @@ function dims(it){
 }
 function kindName(it){if(it.k==='dvd'&&/DVD-Audio|DVD-A\b/.test(it.f))return 'DVD-Audio';const n=it.n>1?it.n+' × ':'';return it.k==='box'?'Box set':n+KIND[it.k].name}
 
-/* ---------- reading Discogs ---------- */
-// who and what: edit these two lines to point the shelf at another collection
-const CFG={user:'wearily',folder:'Queen',family:/\b(Queen|Freddie Mercury|Brian May|Roger Taylor|John Deacon|The Cross|Paul Rodgers|Adam Lambert)\b/i};
-const SKIP=new Set(['Box Set','All Media','File']);
-const isVinyl=f=>/^(Vinyl|Shellac|Flexi-disc|Lathe Cut)$/.test(f.name);
-// one Discogs release becomes one shelf item; formats arrive whole here, not cut at 50 characters
-function norm(bi,extra){
-  const F=bi.formats||[],media=F.filter(f=>!SKIP.has(f.name)),q=f=>parseInt(f.qty,10)||1;
-  if(!media.length&&F.some(f=>f.name==='File'))return null;
-  const first=media[0]||F[0]||{name:'CD'},count=media.reduce((a,f)=>a+q(f),0);
-  let k;
-  if(F.some(f=>f.name==='Box Set')||count>=4||(media.some(isVinyl)&&media.some(f=>!isVinyl(f))))k='box';
-  else if(isVinyl(first)){const ds=(first.descriptions||[]).join(' ');k=/7"/.test(ds)?'seven':/LP/.test(ds)?'lp':/12"|10"/.test(ds)?'twelve':'lp'}
-  else if(/Blu-ray/.test(first.name))k='bluray';else if(/DVD/.test(first.name))k='dvd';else if(first.name==='Cassette')k='tape';else if(/VHS|Laserdisc|Betamax/.test(first.name))k='vhs';else k='cd';
-  const names=[];let a='';(bi.artists||[]).forEach((ar,i,arr)=>{const nm=(ar.anv||ar.name||'').replace(/\s*\(\d+\)$/,'').replace(/\*$/,'');if(names.includes(nm))return;const j=i?(arr[i-1].join||'&').trim():'';a+=(names.length?(j===','?', ':' '+(j&&j!=='='?j:'&')+' '):'')+nm;names.push(nm)});
-  const uniq=v=>[...new Set(v.filter(Boolean))];
-  const fmt=F.map(f=>[(q(f)>1?q(f)+'×':'')+f.name,...(f.descriptions||[]),f.text].filter(Boolean).join(', ')).join(' + ');
-  const cv=bi.cover_image&&!/spacer\.gif/.test(bi.cover_image)?bi.cover_image:'';
-  const pn=(extra.notes||[]).find(n=>/price|paid|cost/i.test(n[0])),pm=pn&&String(pn[1]).match(/\d+(\.\d+)?/);
-  return{id:String(extra.id),r:bi.id,m:bi.master_id||0,a:a||'Unknown artist',t:bi.title||'Untitled',l:uniq((bi.labels||[]).map(l=>l.name)).join(', '),c:uniq((bi.labels||[]).map(l=>l.catno).filter(c=>c&&c!=='none')).join(', '),
-    f:fmt,k,n:q(first),vb:k==='box'&&F.some(isVinyl)?1:0,y:bi.year||0,d:(extra.date_added||'').slice(0,10),cv,th:bi.thumb&&!/spacer\.gif/.test(bi.thumb)?bi.thumb:cv,rt:extra.rating||0,notes:extra.notes||[],p:pm?+pm[0]:null};
-}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let token=store.get('qs-token')||'';
-async function api(path,tries=3){
-  const u=new URL('https://api.discogs.com'+path);if(token)u.searchParams.set('token',token);
-  for(let i=0;i<tries;i++){const r=await fetch(u).catch(()=>null);
-    if(r&&r.ok)return r.json();
-    if(r&&r.status===429){note('Discogs asked for a pause, waiting a minute…');await sleep(61000);continue}
-    if(r&&(r.status===401||r.status===403))throw new Error(token?'Discogs refused the token.':'That collection is private. Add a Discogs token from the menu.');
-    if(r&&r.status===404)throw new Error('Discogs has no user called '+CFG.user+'.');
-    await sleep(1500)}
-  throw new Error('Discogs did not answer.');
-}
-async function pages(path,key,label){const out=[];for(let p=1;;p++){const d=await api(path+(path.includes('?')?'&':'?')+'per_page=100&page='+p),n=d.pagination?d.pagination.pages:1;out.push(...(d[key]||[]));note(`Reading your ${label} from Discogs, page ${p} of ${n}…`);if(p>=n)return out;await sleep(1100)}}
-async function fetchAll(){
-  const u=encodeURIComponent(CFG.user);let fid=0,fields={};
-  if(token){const fs=await api(`/users/${u}/collection/folders`);const f=(fs.folders||[]).find(f=>f.name.toLowerCase()===CFG.folder.toLowerCase());if(f)fid=f.id;
-    const fl=await api(`/users/${u}/collection/fields`).catch(()=>({fields:[]}));(fl.fields||[]).forEach(f=>fields[f.id]=f.name)}
-  const rel=await pages(`/users/${u}/collection/folders/${fid}/releases?sort=added&sort_order=desc`,'releases','collection');
-  const wants=await pages(`/users/${u}/wants`,'wants','wantlist');
-  const col=rel.map(r=>norm(r.basic_information,{id:r.instance_id||r.id,date_added:r.date_added,rating:r.rating,notes:(r.notes||[]).map(n=>[fields[n.field_id]||'Note',n.value]).filter(n=>n[1])})).filter(Boolean);
-  const want=wants.map(w=>norm(w.basic_information,{id:'w'+w.id,date_added:w.date_added,rating:w.rating,notes:w.notes?[['Notes',w.notes]]:[]})).filter(Boolean);
-  return{col,want,fid,at:Date.now()};
-}
+/* ---------- reading Discogs: see discogs.js ---------- */
+const CFG=QS.CONFIG;
 
 /* ---------- small helpers ---------- */
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
@@ -419,7 +380,7 @@ const Box=THREE.RoundedBoxGeometry?(w,h,d,r)=>new THREE.RoundedBoxGeometry(w,h,d
 let all=[],items=[],group=null,meshes=[],hovered=null,selMesh=null,view=null,plates=[],home=null,anim=null,lastAsp=0;
 let sortBy='format',filt='all',query='';
 let data={col:[],want:[],at:0},tab='collection',family=true,status='',statusWarn=false;
-function pickAll(){const src=tab==='wantlist'?data.want:data.col;all=family?src.filter(it=>CFG.family.test(it.a)):src.slice()}
+function pickAll(){const src=tab==='wantlist'?data.want:data.col;all=family?src.filter(QS.isFamily):src.slice()}
 const DEPTH=1.5,GAP=.008,LEAN=-.09;
 function dispose(o){o.traverse(n=>{if(n.geometry)n.geometry.dispose();(Array.isArray(n.material)?n.material:[n.material]).forEach(m=>{if(m&&m.userData.own)m.dispose()})})}
 
@@ -624,7 +585,7 @@ function stat(){
   else s=`${all.length} ${tab==='wantlist'?'wanted':'pieces'}`+(ys.length?` · ${Math.min(...ys)}–${Math.max(...ys)}`:'');
   if(status)s+=' · '+status;
   const st=$('#stat');st.textContent=s;st.classList.toggle('warn',statusWarn);
-  const fam=l=>family?l.filter(it=>CFG.family.test(it.a)).length:l.length;$('#nC').textContent=fam(data.col);$('#nW').textContent=fam(data.want);
+  const fam=l=>family?l.filter(QS.isFamily).length:l.length;$('#nC').textContent=fam(data.col);$('#nW').textContent=fam(data.want);
 }
 function note(s){if(!$('#loading').hidden)$('#loading').textContent=s;else{const st=$('#stat');st.textContent=s;st.classList.remove('warn')}}
 
@@ -639,7 +600,7 @@ function openMenu(){menu.textContent='';
   menu.append(el('div','gap'),el('div','mh','Discogs'));
   const act=(n,fn,check)=>{const b=el('button',null,n);b.setAttribute('role',check==null?'menuitem':'menuitemcheckbox');if(check!=null)b.setAttribute('aria-checked',check);b.onclick=()=>{closeMenu(true);fn()};menu.append(b)};
   act('Only Queen and solo releases',()=>{family=!family;save();pickAll();build();wantColours(all)},family);
-  act('Refresh from Discogs',refresh);act(token?'Change Discogs token…':'Add Discogs token…',openTok);
+  act('Refresh from Discogs',refresh);act(QS.token?'Change Discogs token…':'Add Discogs token…',openTok);
   menu.hidden=false;sb.setAttribute('aria-expanded','true');(menu.querySelector('[aria-checked=true]')||menu.querySelector('button')).focus()}
 function closeMenu(refocus){menu.hidden=true;sb.setAttribute('aria-expanded','false');if(refocus)sb.focus()}
 sb.onclick=()=>menu.hidden?openMenu():closeMenu();
@@ -696,24 +657,24 @@ const when=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',
 let busy=false;
 async function refresh(){
   if(busy)return;busy=true;note('Asking Discogs…');
-  try{const d=await fetchAll();data=d;try{store.set('qs-data',JSON.stringify(d))}catch(e){}status='live from Discogs';statusWarn=false;pickAll();await fontsReady;show()}
+  try{const d=await QS.fetchAll(note);data=d;status='live from Discogs';statusWarn=false;pickAll();await fontsReady;show()}
   catch(e){statusWarn=true;
     if(data.at){status=`${e.message} Showing your saved copy from ${when(data.at)}.`;stat()}
     else{$('#loading').hidden=false;$('#loading').textContent=e.message+' Reload to try again.'}}
   busy=false;
 }
-try{const c=JSON.parse(store.get('qs-data')||'null');if(c&&Array.isArray(c.col)){data=c;status='updating…'}}catch(e){}
+{const c=QS.cached();if(c){data=c;status='updating…'}}
 setTab(location.hash==='#wantlist'?'wantlist':'collection',false,true);
 fontsReady.then(()=>{if(data.at){pickAll();show()}refresh()});
 
 /* ---------- token ---------- */
-function openTok(){$('#tokI').value=token;$('#tokM').hidden=false;setTimeout(()=>$('#tokI').focus(),30)}
+function openTok(){$('#tokI').value=QS.token;$('#tokM').hidden=false;setTimeout(()=>$('#tokI').focus(),30)}
 const closeTok=()=>{$('#tokM').hidden=true;sb.focus()};
 $('#tokM').querySelector('[data-close]').onclick=closeTok;
 $('#tokM').addEventListener('pointerdown',e=>{if(e.target.id==='tokM')closeTok()});
 $('#tokM').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closeTok()}});
-$('#tokClear').onclick=()=>{token='';store.set('qs-token','');closeTok();refresh()};
-$('#tokF').onsubmit=e=>{e.preventDefault();token=$('#tokI').value.trim();store.set('qs-token',token);closeTok();refresh()};
+$('#tokClear').onclick=()=>{QS.setToken('');closeTok();refresh()};
+$('#tokF').onsubmit=e=>{e.preventDefault();QS.setToken($('#tokI').value);closeTok();refresh()};
 }
 </script>
 </body>
