@@ -1,1 +1,51 @@
-{}
+{
+ "5518197": {
+  "label": 2,
+  "labelB": 3
+ },
+ "3231007": {
+  "label": 2,
+  "labelB": 3
+ },
+ "1193808": {
+  "label": 2,
+  "labelB": 3
+ },
+ "553834": {
+  "label": 2,
+  "labelB": 3
+ },
+ "1192647": {
+  "label": 2,
+  "labelB": 3
+ },
+ "36896055": {
+  "back": 2
+ },
+ "22973651": {
+  "back": 3
+ },
+ "694644": {
+  "back": 3
+ },
+ "9305781": {
+  "back": 2
+ },
+ "957443": {
+  "front": null,
+  "back": null,
+  "note": "The listing only has photos of the box at an angle, no flat scans, so the shelf draws its faces."
+ },
+ "6640503": {
+  "back": 3
+ },
+ "1969128": {
+  "back": 2
+ },
+ "8212337": {
+  "back": 2
+ },
+ "540832": {
+  "back": 2
+ }
+}

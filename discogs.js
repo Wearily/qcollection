@@ -158,7 +158,9 @@ const QS = (() => {
       list, picked: p, note: p.note || '',
       front: has('front') ? p.front : 0,
       back: has('back') ? p.back : (list.length ? (list.length > 1 ? 1 : null) : 1),
-      label: has('label') ? p.label : null
+      label: has('label') ? p.label : null,
+      // the B-side label, seen through the back of a company or plain sleeve: normally the second image
+      labelB: has('labelB') ? p.labelB : (list.length ? (list.length > 1 ? 1 : null) : 1)
     };
   }
 
