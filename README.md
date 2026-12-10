@@ -39,6 +39,8 @@ The shelf reads every image on a listing from Discogs. Normally image 1 is the f
 - `labelB`: the B-side label, seen through the back of a company or plain sleeve (normally image 1).
 - `spineImg`, `spineSide`: which image holds the spine and where: `"left"` or `"right"` of the fold (a J-card single's spine is attached left of its cover), or `"whole"` for a spine scanned on its own.
 - `open`: a box that opens (the Crown Jewels): `lid` (share of the height), `colour`, and `contents`, each `{t, front, back}` where an image is a number on this listing or `[release, n]`. F opens the lid, ← → take the pieces out one at a time, F turns one over, Esc puts it back.
+- `recLabels`, `recFaces`: images for each record side (A, B, C, D): a label scan, or a photo of the whole side (an etched side, a picture disc) used as it is.
+- `frontEmpty`: a picture of the front with the record out (a die-cut sleeve), shown while the record is out.
 - `exact`: use `size` as measured, without thickening the spine.
 - `spine`: `false` stops a CD using the strip cut from its back scan as its spine (when the cut picks up the wrong thing).
 - `size`: the real size as it stands on the shelf, `[height, width, thickness]` in cm, e.g. `"size": [29.5, 24, 2.5]`.
