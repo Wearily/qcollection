@@ -123,7 +123,7 @@ button,input{font:inherit;color:inherit}
   <div id="empty" hidden>Nothing on this shelf. Try another filter.</div>
   <div id="plates"></div>
   <div id="tip"></div>
-  <p id="hint">Click any spine to pull it out · F or ↑ ↓ flips it · ← → moves along the shelf · scroll to zoom</p>
+  <p id="hint">Click any spine to pull it out · F or ↑ ↓ flips it · Space takes a 7" out of its sleeve · ← → moves along the shelf · scroll to zoom</p>
 
 <style>
 #card{position:absolute;z-index:4;right:16px;top:16px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:var(--sage);color:var(--char);border-radius:16px;padding:20px 22px 20px;box-shadow:0 24px 60px rgba(0,0,0,.25);animation:rise .3s ease-out}
@@ -174,7 +174,7 @@ button,input{font:inherit;color:inherit}
     <p class="rated" id="cStars" hidden></p>
     <dl id="cMeta"></dl>
     <div class="gal" id="cGal" aria-label="Every image on the Discogs listing"></div>
-    <div class="acts"><button type="button" class="flipb" id="cFlip" aria-pressed="false" title="Or press F, ↑ or ↓">Flip over</button>
+    <div class="acts"><button type="button" class="flipb" id="cFlip" aria-pressed="false" title="Or press F, ↑ or ↓">Flip over</button><button type="button" class="flipb" id="cRec" title="Or press Space" hidden>Take the record out</button>
     <a class="lnk" id="cLink" target="_blank" rel="noopener">Open on Discogs ↗</a></div>
     <a class="lnk" id="cShop" target="_blank" rel="noopener" hidden>Find a copy ↗</a>
     <!-- TEMPORARY: reporting wrong images; remove when the review is done -->
@@ -681,6 +681,45 @@ function tickBox(m,k,sel){const o=m.ob;if(!o)return;if(!sel&&o.open){o.open=0;o.
   o.pieces.forEach((pm,i)=>{const u=pm.userData,on=i===o.pick,S=o.D.h;u.q+=((on?1:0)-u.q)*k;const up=Math.min(1,u.q*1.6),turn=ease(Math.max(0,(u.q-.45)/.55));
     pm.position.y=u.y0+up*(u.S+.06);pm.position.z=turn*.12;pm.position.x=u.x0*(1-turn);
     u.fa+=(u.ft-u.fa)*k;pm.rotation.y=(-Math.PI/2+u.fa)*turn;pm.rotation.x=-o.tilt*turn})}
+/* ---------- taking the record out of its sleeve (Space): 7-inch singles on plain black vinyl, for now ---------- */
+const COLOURED=/\b(colou?red|picture disc|pic disc|shape|clear|transparent|marbled?|splatter|red|blue|green|yellow|white|gold|silver|orange|purple|pink|grey|gray|brown|translucent|smoke)\b/i;
+const hasRecord=it=>it&&it.k==='seven'&&!COLOURED.test(it.f.split(',').slice(1).join(','));
+// which images are the labels: picked, or for a company/plain sleeve the A and B images; else the first two round, square scans after the sleeve
+function labelPicks(it){const R=QS.roles(it.r),P=R.picked||{};
+  if(P.label!=null||sleeveOf(it))return[labelSrcs(it),backLabelSrcs(it)];
+  const L=R.list||[],sq=L.map((e,n)=>({e,n})).filter(({e,n})=>n>=1&&n!==backOf(it,R)&&e.w&&e.h&&Math.abs(e.w/e.h-1)<.08);
+  return[sq[0]?srcFor(it,sq[0].n):[],sq[1]?srcFor(it,sq[1].n):sq[0]?srcFor(it,sq[0].n):[]]}
+// is this scan a record label? round thing on a plain background: the corners match each other and differ from the middle
+function looksLikeLabel(img){try{const N=64,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.drawImage(img,0,0,N,N);const d=x.getImageData(0,0,N,N).data;
+  const px=(i,j)=>{const o=(j*N+i)*4;return[d[o],d[o+1],d[o+2]]},dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  const cs=[px(2,2),px(N-3,2),px(2,N-3),px(N-3,N-3)],mid=px(N/2+8,N/2-12);let sp=0;for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)sp=Math.max(sp,dist(cs[i],cs[j]));
+  return sp<60&&dist(cs[0],mid)>40}catch(e){return true}}
+function vinylCanvas(it,lab,side){
+  const N=1024,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),C=N/2,LR=N*.25;
+  x.fillStyle='#0b0b0c';x.beginPath();x.arc(C,C,C,0,7);x.fill();
+  for(let r=LR+6;r<C-8;r+=1.6){x.strokeStyle=`rgba(255,255,255,${(r%9<1.6?.05:.018)})`;x.lineWidth=.8;x.beginPath();x.arc(C,C,r,0,7);x.stroke()}
+  // run-in and run-out grooves, and the light across the vinyl
+  [C-10,LR+14].forEach(r=>{x.strokeStyle='rgba(255,255,255,.08)';x.lineWidth=3;x.beginPath();x.arc(C,C,r,0,7);x.stroke()});
+  const g=x.createConicGradient?x.createConicGradient(.6,C,C):null;if(g){g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.08,'rgba(255,255,255,.09)');g.addColorStop(.16,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,0)');g.addColorStop(.58,'rgba(255,255,255,.07)');g.addColorStop(.66,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(C,C,C,0,7);x.arc(C,C,LR,0,7,true);x.fill()}
+  x.save();x.beginPath();x.arc(C,C,LR,0,7);x.clip();
+  if(lab){const L=labelOnly(lab)||lab,k=Math.max(2*LR/L.width,2*LR/L.height);x.drawImage(L,C-L.width*k/2,C-L.height*k/2,L.width*k,L.height*k)}
+  else{const bg=colOf(it);x.fillStyle=bg;x.fillRect(0,0,N,N);const fg=inkOn(bg);x.fillStyle=fg;x.textAlign='center';x.textBaseline='middle';
+    setF(x,'600 X Oswald,"Arial Narrow",sans-serif',34,.12);x.fillText(it.a.toUpperCase(),C,C-LR*.55,LR*1.5);
+    setF(x,'400 X "Instrument Serif",Georgia,serif',40,0);x.fillText((it.t.split(' / ')[side]||it.t.split(' / ')[0]).trim(),C,C+LR*.45,LR*1.6);
+    setF(x,'500 X "IBM Plex Mono",monospace',22,0);x.fillText(`${it.c.split(',')[0]} · ${side?'B':'A'}`,C,C+LR*.72,LR*1.2);x.fillText('45 RPM',C-LR*.62,C,LR*.5)}
+  x.restore();x.fillStyle='#050505';x.beginPath();x.arc(C,C,N*.0105,0,7);x.fill();
+  const t=texOf(c);t.center.set(.5,.5);return t;
+}
+function addRecord(m){const it=m.userData.it;if(m.rec||!hasRecord(it))return m.rec;const D=dims(it),R=D.h*.475;
+  const mat=()=>new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35,metalness:.1,envMapIntensity:.6});
+  const rec=new THREE.Mesh(new THREE.CylinderGeometry(R,R,.0045,96),[new THREE.MeshStandardMaterial({color:0x111111,roughness:.4}),mat(),mat()]);
+  rec.rotation.z=-Math.PI/2;rec.visible=false;rec.userData={o:0,on:0,D};rec.castShadow=true;m.add(rec);m.rec=rec;
+  const[A,B]=labelPicks(it);
+  [[A,1,0],[B,2,1]].forEach(([srcs,k,side])=>firstImg(srcs).then(img=>{if(img&&!sleeveOf(it)&&(QS.roles(it.r).picked||{}).label==null&&!looksLikeLabel(img))img=null;rec.material[k].map=vinylCanvas(it,img,side);rec.material[k].needsUpdate=true}));
+  return rec}
+function slideRecord(m,on){const rec=addRecord(m);if(!rec)return;rec.userData.on=on?1:0;if(on)rec.visible=true;$('#cRec').textContent=on?'Put it back':'Take the record out';flyTo(m)}
+function tickRec(m,k,sel){const r=m.rec,u=r.userData;if(!sel)u.on=0;u.o+=(u.on-u.o)*k*.8;const e=ease(Math.min(1,u.o));
+  r.position.z=-e*(u.D.d*.96);r.position.x=.004;r.rotation.x=e*.0;if(u.o<.005&&!u.on)r.visible=false}
 function build(){
   if(group){scene.remove(group);dispose(group)}
   group=new THREE.Group();scene.add(group);meshes=[];hovered=null;selMesh=null;$('#card').hidden=true;
@@ -772,8 +811,8 @@ let rt=0;const ro=new ResizeObserver(()=>{if(!view)return;const keep=selMesh&&se
 /* ---------- camera moves ---------- */
 const selPose=m=>{const u=m.userData,D=dims(u.it);return{z:DEPTH/2+D.d*.32+.28,y:u.y+.06}};
 function flyTo(m){
-  const u=m.userData,D=dims(u.it),p=selPose(m),op=m.ob&&m.ob.open,dist=Math.min(home.dist,Math.max(1.3,D.h*3.3+.5)+(op?.5:0));
-  const T=new THREE.Vector3(u.x,p.y+(op?.3:0),p.z);
+  const u=m.userData,D=dims(u.it),p=selPose(m),op=m.ob&&m.ob.open,dist=Math.min(home.dist,Math.max(1.3,D.h*3.3+.5)+(op?.5:0)+(m.rec&&m.rec.userData.on?.5:0));
+  const ro=m.rec&&m.rec.userData.on,fl=Math.round((u.ft||0)/Math.PI)%2!==0,T=new THREE.Vector3(u.x+(ro?D.d*.42*(fl?-1:1):0),p.y+(op?.3:0),p.z);
   if(stage.clientWidth>760){const vw=2*dist*Math.tan(camera.fov*Math.PI/360)*camera.aspect;T.x+=vw*.17}
   startAnim(T,T.clone().add(new THREE.Vector3(0,.04,dist)));
 }
@@ -826,12 +865,12 @@ function open(m){
       const i=el('img');i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=im.s||im.u;a.append(i);
       const sl=sleeveOf(it),role=sl?(n===(R.label!=null?R.label:0)?'A-side':n===R.labelB?'B-side':''):n===R.front?'Front':n===backOf(it,R)?'Back':n===R.label?'Label':'';if(role)a.append(el('span',null,role));gal.append(a)});
     if(R.note)gal.append(el('p',null,R.note))}));
-  $('#cFlip').textContent='Flip over';$('#cFlip').setAttribute('aria-pressed','false');$('#cFlip').onclick=()=>flip(1);if(m.ob)boxCard(m);
+  $('#cFlip').textContent='Flip over';$('#cFlip').setAttribute('aria-pressed','false');$('#cFlip').onclick=()=>flip(1);if(m.ob)boxCard(m);{const rb=$('#cRec');rb.hidden=!hasRecord(it);rb.textContent='Take the record out';rb.onclick=()=>slideRecord(m,!(m.rec&&m.rec.userData.on))}
   repShow(it);
   $('#card').hidden=false;$('#hint').hidden=true;
 }
 // turn the pulled-out piece over to its back, and back again
-function flip(dir){if(!selMesh)return;if(selMesh.ob){const o=selMesh.ob;if(o.open&&o.pick>=0){const pu=o.pieces[o.pick].userData;pu.ft+=dir*Math.PI}else setOpen(selMesh,!o.open);return}const u=selMesh.userData;u.ft=(u.ft||0)+dir*Math.PI;if(reduce)u.fa=u.ft;
+function flip(dir){if(!selMesh)return;if(selMesh.rec&&selMesh.rec.userData.on)setTimeout(()=>flyTo(selMesh),0);if(selMesh.ob){const o=selMesh.ob;if(o.open&&o.pick>=0){const pu=o.pieces[o.pick].userData;pu.ft+=dir*Math.PI}else setOpen(selMesh,!o.open);return}const u=selMesh.userData;u.ft=(u.ft||0)+dir*Math.PI;if(reduce)u.fa=u.ft;
   const back=Math.round(u.ft/Math.PI)%2!==0;$('#cFlip').textContent=back?'Show the front':'Flip over';$('#cFlip').setAttribute('aria-pressed',back)}
 // the next or previous piece along the shelves (left to right, top shelf down); skips dimmed ones while searching
 function seek(dir){if(!selMesh||!meshes.length)return;let i=meshes.indexOf(selMesh);
@@ -916,6 +955,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(!menu.hidden)closeMenu(true);else if(selMesh&&selMesh.ob&&selMesh.ob.open){if(selMesh.ob.pick>=0)pickPiece(selMesh,-1);else setOpen(selMesh,false)}else close()}
   else if(selMesh&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&menu.hidden&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
     if(e.key==='ArrowUp'||e.key==='ArrowDown'||e.key==='f'||e.key==='F'){e.preventDefault();flip(e.key==='ArrowDown'?-1:1)}
+    else if(e.key===' '&&hasRecord(selMesh.userData.it)){e.preventDefault();slideRecord(selMesh,!(selMesh.rec&&selMesh.rec.userData.on))}
     else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const o=selMesh.ob,d=e.key==='ArrowRight'?1:-1;
       if(o&&o.open){const n=o.pieces.length;pickPiece(selMesh,o.pick<0?(d>0?0:n-1):(o.pick+d+n)%n)}else seek(d)}
     else if(/^[qwe]$/i.test(e.key)){e.preventDefault();$('#cRep').querySelector(`[data-k=${({q:'front',w:'spine',e:'back'})[e.key.toLowerCase()]}]`).click()}}
@@ -933,7 +973,7 @@ function tick(){
     // it turns to show its cover only once it is clear of its neighbours
     const p=Math.max(0,Math.min(1,(m.position.z-u.z)/(ps.z-u.z))),q=ease(Math.max(0,(p-.35)/.65));
     u.fa=(u.fa||0)+((sel?u.ft||0:0)-(u.fa||0))*k;
-    const ob=m.ob;m.rotation.x=u.rx*(1-q)+(ob?ob.tilt*q:0);m.rotation.y=u.ry+((ob?-.18:-Math.PI/2+.26)-u.ry)*q+(ob?0:u.fa*q);m.rotation.z=u.rz*(1-q);if(ob)tickBox(m,k,sel)});
+    if(m.rec)tickRec(m,k,sel);const ob=m.ob;m.rotation.x=u.rx*(1-q)+(ob?ob.tilt*q:0);m.rotation.y=u.ry+((ob?-.18:-Math.PI/2+.26)-u.ry)*q+(ob?0:u.fa*q);m.rotation.z=u.rz*(1-q);if(ob)tickBox(m,k,sel)});
   if(anim){anim.t=Math.min(1,anim.t+dt/.8);const e=ease(anim.t);controls.target.lerpVectors(anim.fT,anim.T,e);camera.position.lerpVectors(anim.fP,anim.P,e);if(anim.t>=1)anim=null}
   controls.update();renderer.render(scene,camera);
   const w=stage.clientWidth,h=stage.clientHeight,sc=Math.min(1.1,Math.max(.75,h/760));
