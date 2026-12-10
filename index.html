@@ -539,13 +539,16 @@ function build(){
     const row=o.r,base=o.top-o.H,ih=o.H-.07,r=rng(k*977+13),vs=Math.min(1,(ih-.06)/1.12);let px=-WC/2+.15,last=null;
     row.forEach(e=>{
       if(e.label)labels.push({x:px,y:base,...e.label});
-      if(e.it){const it=e.it,D=dims(it),m=itemMesh(it),u={it,face:!!e.face};
+      if(e.it){const it=e.it,D=dims(it),m=itemMesh(it),u={it,face:!!e.face};e.mesh=m;
         if(e.face){u.x=px+e.w/2;u.y=base+D.h/2*Math.cos(LEAN)+.004;u.z=-DEPTH/2+.05+D.t/2+D.h/2*Math.sin(-LEAN);u.rx=LEAN;u.ry=-Math.PI/2}
         else{const jr=rng(hash(it.id)+11);u.x=px+D.t/2;u.y=base+D.h/2;u.z=DEPTH/2-D.d/2-.04-jr()*jr()*.06;u.rx=0;u.ry=0;last={m,D,left:px}}
         u.rz=0;m.position.set(u.x,u.y,u.z);m.rotation.set(u.rx,u.ry,0);m.userData=u;if(e.face)dressFront(m);group.add(m);meshes.push(m);px+=e.w;if(e.face)last=null}
       else if(e.vase){group.add(vase(px+e.w/2,base,r,vs));px+=e.w;last=null}
       else{group.add(bookend(px+.1,base,Math.min(1,ih/.75)));px+=e.w;last=null}
     });
+    // the ends of each run of spines show a cover to the camera: load those pictures now
+    const reg=e=>e&&e.it&&!e.face;
+    row.forEach((e,i)=>{if(!reg(e))return;if(!reg(row[i+1]))e.mesh.userData.showFront=1;if(!reg(row[i-1]))e.mesh.userData.showBack=1});
     let room=WC/2-.15-px;
     if(last&&room>.15){const {m,D}=last,th=Math.min(.22,Math.asin(Math.min(.9,(room-.02)/D.h))),u=m.userData;u.rz=th;
       u.x=last.left+D.t/2*Math.cos(th)+D.h/2*Math.sin(th)+.004;u.y=base+D.t/2*Math.sin(th)+D.h/2*Math.cos(th);m.position.set(u.x,u.y,u.z);m.rotation.z=th;px=last.left+D.h*Math.sin(th)+D.t*Math.cos(th)+.02;room=WC/2-.15-px}
@@ -553,6 +556,7 @@ function build(){
   });
   const pl=$('#plates');pl.textContent='';
   plates=labels.map(l=>{const e=el('div','plate',l.text);e.append(el('small',null,String(l.count)));pl.append(e);return{el:e,p:new THREE.Vector3(Math.max(l.x,-WC/2+.12)+.02,l.y-.035,DEPTH/2+.005)}});
+  meshes.forEach(m=>{if(m.userData.showFront)dressFront(m);if(m.userData.showBack)dressBack(m);});
   view={cy:-Htot/2,H:Math.max(Htot+.14,2.6),W:Math.max(WC+.36,4)};fit();
   $('#empty').hidden=items.length>0;lastAsp=asp;applySearch();stat();
 }
@@ -601,7 +605,7 @@ const goHome=()=>{if(home)startAnim(home.target.clone(),home.pos.clone())};
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2(),tip=$('#tip'),cv=renderer.domElement;let down=null,tipFor=null;
 function hit(e){const r=cv.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);const h=ray.intersectObjects(meshes,false)[0];return h?h.object:null}
 cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons)return;const m=hit(e);hovered=m;cv.style.cursor=m?'pointer':'grab';
-  if(m){if(m!==tipFor){tipFor=m;fillTip(m.userData.it)}placeTip(e);tip.classList.add('on')}else{tipFor=null;tip.classList.remove('on')}});
+  if(m){if(m!==tipFor){tipFor=m;fillTip(m.userData.it);dressFront(m)}placeTip(e);tip.classList.add('on')}else{tipFor=null;tip.classList.remove('on')}});
 cv.addEventListener('pointerleave',()=>{hovered=null;tipFor=null;tip.classList.remove('on')});
 function fillTip(it){tip.textContent='';const t=el('div');t.append(el('b',null,it.t),el('i',null,it.a),el('i',null,[kindName(it),it.y||null].filter(Boolean).join(' · ')));tip.append(thumb(it,'th'),t)}
 function placeTip(e){const r=stage.getBoundingClientRect(),W=tip.offsetWidth,H=tip.offsetHeight;let x=e.clientX-r.left+18,y=e.clientY-r.top+18;
