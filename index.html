@@ -708,7 +708,8 @@ function vinylCanvas(it,lab,side){
     setF(x,'400 X "Instrument Serif",Georgia,serif',40,0);x.fillText((it.t.split(' / ')[side]||it.t.split(' / ')[0]).trim(),C,C+LR*.45,LR*1.6);
     setF(x,'500 X "IBM Plex Mono",monospace',22,0);x.fillText(`${it.c.split(',')[0]} · ${side?'B':'A'}`,C,C+LR*.72,LR*1.2);x.fillText('45 RPM',C-LR*.62,C,LR*.5)}
   x.restore();x.fillStyle='#050505';x.beginPath();x.arc(C,C,N*.0105,0,7);x.fill();
-  const t=texOf(c);t.center.set(.5,.5);return t;
+  // the cap facing the front of the sleeve shows its texture upside down; turn side A round
+  const t=texOf(c);t.center.set(.5,.5);if(!side)t.rotation=Math.PI;return t;
 }
 function addRecord(m){const it=m.userData.it;if(m.rec||!hasRecord(it))return m.rec;const D=dims(it),R=D.h*.475;
   const mat=()=>new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35,metalness:.1,envMapIntensity:.6});
