@@ -370,11 +370,20 @@ const labelSrcs=it=>{const R=QS.roles(it.r);return R.label!=null?srcFor(it,R.lab
 // wait (briefly) for a listing's image list, so picks can be used
 const withImages=(it,fn)=>{let done=0;const go=()=>{if(!done){done=1;fn(QS.roles(it.r))}};QS.picksReady.then(()=>QS.hurryImages(it.r,go));setTimeout(go,6000)};
 const loadFirst=(srcs,cb)=>{const next=()=>{const s=srcs.shift();if(!s)return cb(null);const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';img.onload=()=>cb(img);img.onerror=next;img.src=s};next()};
-// the back cover on the back face
+// A CD's back insert usually carries both spines: 151 × 118 mm with a 6.5 mm spine each side.
+// Scans that wide give the real printed spine (the right strip reads top to bottom, as the shelf's do) and the back panel between.
+const TRAY_SPINE=6.5/151;
+const isTray=img=>{const a=img.width/img.height;return a>1.23&&a<1.4};
+function crop(img,x0,x1){const w=Math.max(1,Math.round((x1-x0)*img.width)),c=document.createElement('canvas');c.width=w;c.height=img.height;c.getContext('2d').drawImage(img,Math.round(x0*img.width),0,w,img.height,0,0,w,img.height);return c}
+const texOf=src=>{const t=src.tagName==='CANVAS'?new THREE.CanvasTexture(src):new THREE.Texture(src);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.needsUpdate=true;return t};
+// the back cover on the back face (and, for a CD, its real spine)
 function dressBack(m){
   const it=m.userData.it,D=dims(it),mat=m.material[1];if(sleeveOf(it)||m.userData.backed)return;m.userData.backed=1;
-  withImages(it,R=>loadFirst(srcFor(it,R.back),img=>{if(!img)return;const t=new THREE.Texture(img);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.needsUpdate=true;
-    const ia=img.width/img.height,fa=D.d/D.h;if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
+  withImages(it,R=>loadFirst(srcFor(it,R.back),img=>{if(!img)return;
+    let face=img;
+    if(it.k==='cd'&&isTray(img)){try{face=crop(img,TRAY_SPINE,1-TRAY_SPINE);const sp=m.material[4];sp.map=texOf(crop(img,1-TRAY_SPINE,1));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}catch(e){face=img}}
+    const t=texOf(face),ia=(face.width)/(face.height),fa=D.d/D.h;
+    if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
     mat.map=t;mat.color.set(0xffffff);mat.needsUpdate=true}));
 }
 const spineCache=new Map(),frontCache=new Map(),loader=new THREE.TextureLoader();
@@ -556,7 +565,7 @@ function build(){
   });
   const pl=$('#plates');pl.textContent='';
   plates=labels.map(l=>{const e=el('div','plate',l.text);e.append(el('small',null,String(l.count)));pl.append(e);return{el:e,p:new THREE.Vector3(Math.max(l.x,-WC/2+.12)+.02,l.y-.035,DEPTH/2+.005)}});
-  meshes.forEach(m=>{if(m.userData.showFront)dressFront(m);if(m.userData.showBack)dressBack(m);});
+  meshes.forEach(m=>{if(m.userData.showFront)dressFront(m);if(m.userData.showBack||(m.userData.it.k==='cd'&&QS.imagesOf(m.userData.it.r)))dressBack(m);});
   view={cy:-Htot/2,H:Math.max(Htot+.14,2.6),W:Math.max(WC+.36,4)};fit();
   $('#empty').hidden=items.length>0;lastAsp=asp;applySearch();stat();
 }
@@ -605,7 +614,7 @@ const goHome=()=>{if(home)startAnim(home.target.clone(),home.pos.clone())};
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2(),tip=$('#tip'),cv=renderer.domElement;let down=null,tipFor=null;
 function hit(e){const r=cv.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);const h=ray.intersectObjects(meshes,false)[0];return h?h.object:null}
 cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons)return;const m=hit(e);hovered=m;cv.style.cursor=m?'pointer':'grab';
-  if(m){if(m!==tipFor){tipFor=m;fillTip(m.userData.it);dressFront(m)}placeTip(e);tip.classList.add('on')}else{tipFor=null;tip.classList.remove('on')}});
+  if(m){if(m!==tipFor){tipFor=m;fillTip(m.userData.it);dressFront(m);if(m.userData.it.k==='cd')dressBack(m)}placeTip(e);tip.classList.add('on')}else{tipFor=null;tip.classList.remove('on')}});
 cv.addEventListener('pointerleave',()=>{hovered=null;tipFor=null;tip.classList.remove('on')});
 function fillTip(it){tip.textContent='';const t=el('div');t.append(el('b',null,it.t),el('i',null,it.a),el('i',null,[kindName(it),it.y||null].filter(Boolean).join(' · ')));tip.append(thumb(it,'th'),t)}
 function placeTip(e){const r=stage.getBoundingClientRect(),W=tip.offsetWidth,H=tip.offsetHeight;let x=e.clientX-r.left+18,y=e.clientY-r.top+18;
