@@ -154,6 +154,11 @@ button,input{font:inherit;color:inherit}
 .lnk{display:inline-flex;align-items:center;gap:8px;min-height:40px;margin-top:14px;padding:0 18px;border-radius:999px;background:var(--char);color:var(--ivory);font-size:14px;font-weight:500;text-decoration:none}
 .lnk:hover{filter:brightness(1.25)}
 .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}.acts .lnk{margin-top:0}
+/* TEMPORARY report buttons */
+.rep{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px dashed rgba(30,30,28,.25);font-size:13px}.rep span{opacity:.7;margin-right:2px}.rep kbd{font:inherit;font-size:11px;opacity:.6;margin-left:3px}
+.rep button,.repBar button{min-height:32px;padding:0 12px;border-radius:999px;border:0;box-shadow:inset 0 0 0 1px rgba(30,30,28,.3);background:transparent;color:var(--char);font-size:13px;cursor:pointer}
+.rep button[aria-pressed=true]{background:#b3261e;color:#fff;box-shadow:none}.rep button[aria-pressed=true]::before{content:'✓ '}
+.repBar{position:fixed;left:12px;bottom:12px;z-index:30;display:flex;gap:6px;align-items:center;padding:8px 10px;border-radius:14px;background:#fffdf8;box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px}.repBar span{margin:0 4px;font-weight:600}
 .flipb{min-height:40px;padding:0 16px;border-radius:999px;border:0;box-shadow:inset 0 0 0 1px rgba(30,30,28,.3);background:transparent;color:var(--char);font-size:14px;font-weight:500;cursor:pointer}.flipb:hover{box-shadow:inset 0 0 0 1.5px var(--char)}
 #cShop{background:transparent;color:var(--char);box-shadow:inset 0 0 0 1px rgba(30,30,28,.3);margin-left:6px}
 .chip.own{background:var(--char);color:var(--ivory);border-color:var(--char)}
@@ -169,10 +174,13 @@ button,input{font:inherit;color:inherit}
     <p class="rated" id="cStars" hidden></p>
     <dl id="cMeta"></dl>
     <div class="gal" id="cGal" aria-label="Every image on the Discogs listing"></div>
-    <div class="acts"><button type="button" class="flipb" id="cFlip" aria-pressed="false" title="Or press ← →">Flip over</button>
+    <div class="acts"><button type="button" class="flipb" id="cFlip" aria-pressed="false" title="Or press F, ↑ or ↓">Flip over</button>
     <a class="lnk" id="cLink" target="_blank" rel="noopener">Open on Discogs ↗</a></div>
     <a class="lnk" id="cShop" target="_blank" rel="noopener" hidden>Find a copy ↗</a>
+    <!-- TEMPORARY: reporting wrong images; remove when the review is done -->
+    <div class="rep" id="cRep"><span>Something wrong?</span><button type="button" data-k="front" aria-pressed="false">Front <kbd>Q</kbd></button><button type="button" data-k="spine" aria-pressed="false">Spine <kbd>W</kbd></button><button type="button" data-k="back" aria-pressed="false">Back <kbd>E</kbd></button></div>
   </aside>
+  <div class="repBar" id="repBar" hidden><span id="repN"></span><button type="button" id="repDl">Download report file</button><button type="button" id="repCp">Copy</button><button type="button" id="repClr">Clear</button></div>
 </main>
 
 <div class="modal" id="tokM" hidden>
@@ -753,13 +761,33 @@ function open(m){
       const sl=sleeveOf(it),role=sl?(n===(R.label!=null?R.label:0)?'A-side':n===R.labelB?'B-side':''):n===R.front?'Front':n===backOf(it,R)?'Back':n===R.label?'Label':'';if(role)a.append(el('span',null,role));gal.append(a)});
     if(R.note)gal.append(el('p',null,R.note))}));
   $('#cFlip').textContent='Flip over';$('#cFlip').setAttribute('aria-pressed','false');$('#cFlip').onclick=()=>flip(1);
+  repShow(it);
   $('#card').hidden=false;$('#hint').hidden=true;
 }
 // turn the pulled-out piece over to its back, and back again
 function flip(dir){if(!selMesh)return;const u=selMesh.userData;u.ft=(u.ft||0)+dir*Math.PI;if(reduce)u.fa=u.ft;
   const back=Math.round(u.ft/Math.PI)%2!==0;$('#cFlip').textContent=back?'Show the front':'Flip over';$('#cFlip').setAttribute('aria-pressed',back)}
+// the next or previous piece along the shelves (left to right, top shelf down); skips dimmed ones while searching
+function seek(dir){if(!selMesh||!meshes.length)return;let i=meshes.indexOf(selMesh);
+  for(let n=0;n<meshes.length;n++){i=(i+dir+meshes.length)%meshes.length;if(!meshes[i].userData.dim)break}open(meshes[i])}
 function close(){if(!selMesh)return;selMesh.userData.ft=0;selMesh=null;$('#card').hidden=true;goHome()}
 $('#x').onclick=close;
+
+/* ---------- TEMPORARY: report wrong spines, backs and fronts; remove when the review is done ---------- */
+let reports={};try{reports=JSON.parse(localStorage.getItem('qs-reports')||'{}')}catch(e){}
+function repSave(){try{localStorage.setItem('qs-reports',JSON.stringify(reports))}catch(e){}repBar()}
+function repBar(){const n=Object.keys(reports).length;$('#repBar').hidden=!n;$('#repN').textContent=n+(n===1?' piece reported':' pieces reported')}
+function repShow(it){$('#cRep').querySelectorAll('button').forEach(b=>{const on=!!(reports[it.r]&&reports[it.r].issues.includes(b.dataset.k));b.setAttribute('aria-pressed',on);
+  b.onclick=()=>{let r=reports[it.r];const R=QS.roles(it.r)||{};
+    if(!r)r=reports[it.r]={release:it.r,title:it.t,artist:it.a,format:it.f,catalogue:it.c,kind:it.k,list:tab,issues:[]};
+    r.issues=r.issues.includes(b.dataset.k)?r.issues.filter(x=>x!==b.dataset.k):[...r.issues,b.dataset.k];
+    r.shown={front:R.front,back:R.list?backOf(it,R):R.back,spine:selMesh&&selMesh.userData.realSpine?'scan':'drawn',images:R.list?R.list.length:null};r.at=new Date().toISOString();
+    if(!r.issues.length)delete reports[it.r];repSave();repShow(it)}})}
+function repText(){return JSON.stringify(Object.values(reports),null,1)}
+$('#repDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([repText()],{type:'application/json'}));a.download='queen-shelf-reports.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('#repCp').onclick=()=>{navigator.clipboard.writeText(repText()).then(()=>{$('#repCp').textContent='Copied';setTimeout(()=>$('#repCp').textContent='Copy',1500)})};
+$('#repClr').onclick=()=>{if(confirm('Clear all reports?')){reports={};repSave()}};
+repBar();
 
 /* ---------- search ---------- */
 const qi=$('#q'),res=$('#res');let found=[],act=-1;
@@ -820,7 +848,10 @@ menu.addEventListener('keydown',e=>{const bs=[...menu.querySelectorAll('button')
   if(e.key==='ArrowDown'){e.preventDefault();bs[(i+1)%bs.length].focus()}else if(e.key==='ArrowUp'){e.preventDefault();bs[(i-1+bs.length)%bs.length].focus()}});
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(!menu.hidden)closeMenu(true);else close()}
-  else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&selMesh&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&menu.hidden){e.preventDefault();flip(e.key==='ArrowRight'?1:-1)}
+  else if(selMesh&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&menu.hidden&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'||e.key==='f'||e.key==='F'){e.preventDefault();flip(e.key==='ArrowDown'?-1:1)}
+    else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(e.key==='ArrowRight'?1:-1)}
+    else if(/^[qwe]$/i.test(e.key)){e.preventDefault();$('#cRep').querySelector(`[data-k=${({q:'front',w:'spine',e:'back'})[e.key.toLowerCase()]}]`).click()}}
   else if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();qi.focus()}
 });
 
