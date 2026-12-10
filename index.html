@@ -231,7 +231,7 @@ const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charC
 const rng=seed=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const SLEEVE=['#7d2f1c','#1b2a4a','#2f4858','#6b1f2a','#c8553d','#d9a441','#1f6f78','#3a3a36','#d9d4c7','#5b4b8a','#8a5a1c','#264653','#b8b2a3','#9b2d20'];
 const COLS=(()=>{try{return JSON.parse(store.get('qs-colours')||'{}')||{}}catch(e){return{}}})();
-const colOf=it=>{const v=sleeveOf(it);return v?SLV[v].col:COLS[it.r]||SLEEVE[hash(it.t+it.f)%SLEEVE.length]};
+const colOf=it=>{const v=sleeveOf(it);if(v)return SLV[v].col;const S=STRIPS[it.r]&&stripOf(it);if(S)return hex3(meanOf(S));return COLS[it.r]||SLEEVE[hash(it.t+it.f)%SLEEVE.length]};
 const rgb=hex=>{const n=parseInt(hex.slice(1),16);return[n>>16&255,n>>8&255,n&255]};
 const lum=hex=>{const [r,g,b]=rgb(hex).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
 const inkOn=hex=>lum(hex)>.32?'#1d1b19':'#f4efe6';
@@ -285,8 +285,9 @@ const AFONT='600 X Oswald,"Arial Narrow",sans-serif',MONO='500 X "IBM Plex Mono"
 function drawSpine(it){
   const D=dims(it),k=it.k,s=Math.max(520,34/D.t,420/D.h),w=Math.round(D.t*s),h=Math.round(D.h*s);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),r=rng(hash(it.id));
-  const bg=colOf(it),fg=inkOn(bg),tf=TFONT[hash(it.t)%TFONT.length],bigCaps=/Bebas|Oswald|Josefin/.test(tf);
+  const bg=colOf(it),tf=TFONT[hash(it.t)%TFONT.length],bigCaps=/Bebas|Oswald|Josefin/.test(tf),S=stripOf(it);let fg=inkOn(bg);
   x.fillStyle=bg;x.fillRect(0,0,w,h);
+  if(S){const top=k==='dvd'||k==='bluray'?.12:k==='cd'?.05:.03;fg=paintStrip(x,w,h,S,top,k==='cd'?.95:.97)}
   if(KIND[k].edge==='paper')fibers(x,w,h,r,lum(bg)>.3);
   let a=[.04,.22],t=[.25,.84],cn=[.86,.96];
   const band=(y0,y1,col)=>{x.fillStyle=col;x.fillRect(0,h*y0,w,h*(y1-y0))};
@@ -345,7 +346,8 @@ function sleeveCanvas(it,side){
   const p=(async()=>{const S=SLV[sleeveOf(it)],sl=S.f?await loadImg(side==='b'?S.b:S.f):plainSleeve(),W=512,H=sl?Math.round(W*sl.height/sl.width):W;
     const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),[hx,hy,hr]=side==='b'?S.hb:S.hf,cx=hx*W,cy=hy*H,R=hr*W;
     x.fillStyle='#121212';x.fillRect(0,0,W,H);x.strokeStyle='rgba(255,255,255,.07)';x.lineWidth=1;for(let r=R*1.12;r<W*.75;r+=2.6){x.beginPath();x.arc(cx,cy,r,0,7);x.stroke()}
-    const lab=side==='b'?null:await firstImg(labelSrcs(it));
+    // the front shows the A-side label through the hole, the back the B-side (Discogs' second image)
+    const lab=await firstImg(side==='b'?backLabelSrcs(it):labelSrcs(it));
     x.save();x.beginPath();x.arc(cx,cy,R*1.03,0,7);x.clip();
     if(lab){const k=Math.max(R*2.25/lab.width,R*2.25/lab.height);x.drawImage(lab,cx-lab.width*k/2,cy-lab.height*k/2,lab.width*k,lab.height*k)}
     else{x.fillStyle=side==='b'?'#d9d2c3':'#e8e1d0';x.fillRect(cx-R*1.1,cy-R*1.1,R*2.2,R*2.2);x.fillStyle='#121212';x.beginPath();x.arc(cx,cy,R*.09,0,7);x.fill()}
@@ -367,6 +369,7 @@ function sleeveTex(c){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEn
 // an image on the listing by position: 0 is the main cover; others come from Discogs, or from this repo's images/ folder
 const srcFor=(it,n)=>{if(n==null||n===false)return[];if(n===0)return[coverSrc(it),localSrc(it)].filter(Boolean);const im=(QS.imagesOf(it.r)||[])[n];return[im&&im.u,`images/${it.r}/${n}.jpg`].filter(Boolean)};
 const labelSrcs=it=>{const R=QS.roles(it.r);return R.label!=null?srcFor(it,R.label):[it.cv,localSrc(it)].filter(Boolean)};
+const backLabelSrcs=it=>{const R=QS.roles(it.r);return R.back!=null?srcFor(it,R.back):[]};
 // wait (briefly) for a listing's image list, so picks can be used
 const withImages=(it,fn)=>{let done=0;const go=()=>{if(!done){done=1;fn(QS.roles(it.r))}};QS.picksReady.then(()=>QS.hurryImages(it.r,go));setTimeout(go,6000)};
 const loadFirst=(srcs,cb)=>{const next=()=>{const s=srcs.shift();if(!s)return cb(null);const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';img.onload=()=>cb(img);img.onerror=next;img.src=s};next()};
@@ -386,16 +389,46 @@ function dressBack(m){
     if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
     mat.map=t;mat.color.set(0xffffff);mat.needsUpdate=true}));
 }
+
+/* ---------- spines continue the cover: a strip copied from its left edge ---------- */
+// cache/spines.json holds 64 rows of colour per release (made by tools/edge_strips.py); new releases are worked out here
+let STRIPS={},LOCAL_STRIPS={};try{LOCAL_STRIPS=JSON.parse(store.get('qs-strips')||'{}')||{};Object.assign(STRIPS,LOCAL_STRIPS)}catch(e){}
+const stripsReady=fetch('cache/spines.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({})).then(j=>{Object.assign(STRIPS,j||{})});
+function stripOf(it){const s=STRIPS[it.r];if(!s||sleeveOf(it))return null;const out=[];for(let i=0;i<s.length;i+=6)out.push([parseInt(s.substr(i,2),16),parseInt(s.substr(i+2,2),16),parseInt(s.substr(i+4,2),16)]);return out}
+const hex3=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const meanOf=S=>{const m=[0,0,0];S.forEach(c=>{m[0]+=c[0];m[1]+=c[1];m[2]+=c[2]});return m.map(v=>v/S.length)};
+// same rules as the Python tool: skip a plain border or shadow at the very edge
+function edgeStrip(img){
+  const c=document.createElement('canvas');c.width=200;c.height=64;const x=c.getContext('2d');x.drawImage(img,0,0,200,64);const p=x.getImageData(0,0,200,64).data;
+  const band=i=>{const rows=[];const m=[0,0,0];for(let y=0;y<64;y++){const s=[0,0,0];for(let xx=i*3;xx<i*3+3;xx++){const o=(y*200+xx)*4;s[0]+=p[o];s[1]+=p[o+1];s[2]+=p[o+2]}const r=s.map(v=>v/3);rows.push(r);m[0]+=r[0];m[1]+=r[1];m[2]+=r[2]}return{m:m.map(v=>v/64),rows}};
+  const B=[0,1,2,3].map(band),neutral=c=>Math.max(...c)-Math.min(...c)<28,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  let k=0;while(k<2&&neutral(B[k].m)&&dist(B[k].m,B[k+1].m)>55)k++;
+  return B[k].rows.map(r=>r.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')).join('');
+}
+const relLum=c=>{const [r,g,b]=c.map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
+const contrast=(a,b)=>{const x=relLum(a),y=relLum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+// paints the strip down the spine; returns the ink that reads best on it, adding a soft band of its own colour where needed
+function paintStrip(x,w,h,S,y0,y1){
+  const sc=document.createElement('canvas');sc.width=1;sc.height=S.length;const sx=sc.getContext('2d'),id=sx.createImageData(1,S.length);
+  S.forEach((c,i)=>{id.data[i*4]=c[0];id.data[i*4+1]=c[1];id.data[i*4+2]=c[2];id.data[i*4+3]=255});sx.putImageData(id,0,0);
+  x.imageSmoothingEnabled=true;x.drawImage(sc,0,0,1,S.length,0,0,w,h);
+  const rows=S.slice(Math.floor(y0*S.length),Math.ceil(y1*S.length)),m=meanOf(rows),dark=[29,27,25],light=[244,239,230];
+  const ink=contrast(dark,m)>=contrast(light,m)?dark:light,poor=rows.filter(c=>contrast(ink,c)<3).length/rows.length;
+  if(poor>.15){const bandC=poor>.5?(relLum(m)>.18?[236,230,218]:[24,22,20]):m;x.save();x.globalAlpha=.78;x.fillStyle=hex3(bandC);
+    const r=Math.min(w*.2,8);x.beginPath();x.roundRect?x.roundRect(w*.12,h*y0,w*.76,h*(y1-y0),r):x.rect(w*.12,h*y0,w*.76,h*(y1-y0));x.fill();x.restore();
+    return hex3(contrast(dark,bandC)>=contrast(light,bandC)?dark:light)}
+  return hex3(ink);
+}
 const spineCache=new Map(),frontCache=new Map(),loader=new THREE.TextureLoader();
 const spineTex=it=>{let t=spineCache.get(it.id);if(!t){t=drawSpine(it);spineCache.set(it.id,t)}return t};
 // each spine takes its colour from its cover; worked out quietly in the background and remembered
 let colQ=[],colBusy=0,colSave=0,corsOK=false,corsFails=0;
-const queued=new Set();function wantColours(list){list.forEach(it=>{if(!COLS[it.r]&&!queued.has(it.r)){queued.add(it.r);colQ.push(it)}});pump()}
-function pump(){while(colBusy<4&&colQ.length){const it=colQ.shift();if(COLS[it.r])continue;colBusy++;
+const queued=new Set();function wantColours(list){list.forEach(it=>{if((!COLS[it.r]||!STRIPS[it.r])&&!sleeveOf(it)&&!queued.has(it.r)){queued.add(it.r);colQ.push(it)}});pump()}
+function pump(){while(colBusy<4&&colQ.length){const it=colQ.shift();if(COLS[it.r]&&STRIPS[it.r])continue;colBusy++;
   sample(it).then(c=>{if(!c)return;COLS[it.r]=c;recolour(it.r);clearTimeout(colSave);colSave=setTimeout(()=>store.set('qs-colours',JSON.stringify(COLS)),1500)}).finally(()=>{colBusy--;pump()})}}
 function sample(it){const srcs=[(corsOK||corsFails<4)&&it.th,localSrc(it)].filter(Boolean);
   return new Promise(res=>{const next=()=>{const s=srcs.shift();if(!s)return res(null);const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';
-    img.onload=()=>{try{const c=dominant(img);if(s===it.th)corsOK=true;res(c)}catch(e){next()}};img.onerror=()=>{if(s===it.th)corsFails++;next()};img.src=s};next()})}
+    img.onload=()=>{try{const c=dominant(img);if(!STRIPS[it.r]){STRIPS[it.r]=LOCAL_STRIPS[it.r]=edgeStrip(img);store.set('qs-strips',JSON.stringify(LOCAL_STRIPS))}if(s===it.th)corsOK=true;res(c)}catch(e){next()}};img.onerror=()=>{if(s===it.th)corsFails++;next()};img.src=s};next()})}
 function dominant(img){const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');x.drawImage(img,0,0,24,24);const p=x.getImageData(0,0,24,24).data,B={};
   for(let i=0;i<p.length;i+=4){const k=(p[i]>>5)+','+(p[i+1]>>5)+','+(p[i+2]>>5),b=B[k]||(B[k]={n:0,r:0,g:0,b:0});b.n++;b.r+=p[i];b.g+=p[i+1];b.b+=p[i+2]}
   let best=null,sc=-1;Object.values(B).forEach(b=>{const r=b.r/b.n/255,g=b.g/b.n/255,bl=b.b/b.n/255,mx=Math.max(r,g,bl),mn=Math.min(r,g,bl),l=(mx+mn)/2,s=mx===mn?0:(mx-mn)/(1-Math.abs(2*l-1));const v=b.n*(.35+s)*(l>.93||l<.05?.3:1);if(v>sc){sc=v;best=b}});
@@ -774,7 +807,7 @@ const when=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',
 let busy=false;
 async function refresh(force){
   if(busy)return;busy=true;note('Asking Discogs…');
-  try{const had=!!data.at,d=await QS.fetchAll(note,force);data=d;status=d.changed||!had?'live from Discogs':'up to date with Discogs';statusWarn=false;pickAll();await fontsReady;
+  try{const had=!!data.at,d=await QS.fetchAll(note,force);data=d;status=d.changed||!had?'live from Discogs':'up to date with Discogs';statusWarn=false;pickAll();await fontsReady;await stripsReady;
     if(d.changed||!had||force)show();else{$('#loading').hidden=true;stat()}}
   catch(e){statusWarn=true;
     if(data.at){status=`${e.message} Showing your saved copy from ${when(data.at)}.`;stat()}
@@ -783,7 +816,7 @@ async function refresh(force){
 }
 {const c=QS.cached();if(c){data=c;status='updating…'}}
 setTab(location.hash==='#wantlist'?'wantlist':'collection',false,true);
-fontsReady.then(()=>{if(data.at){pickAll();show()}refresh()});
+Promise.all([fontsReady,stripsReady]).then(()=>{if(data.at){pickAll();show()}refresh()});
 QS.loadSupp().then(m=>{supp=m;data.want.forEach(it=>delete it._h);data.want.forEach(it=>{const t=spineCache.get(it.id);if(t){t.dispose();spineCache.delete(it.id)}});if(tab==='wantlist'&&data.at)show()});
 fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(d=>{if(d&&d.rates&&d.rates.GBP){gbp=d.rates.GBP;store.set('qs-gbp',String(gbp))}}).catch(()=>{});
 
