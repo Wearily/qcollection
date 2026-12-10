@@ -792,7 +792,7 @@ function addRecords(m){const it=m.userData.it;if(m.recs||!hasRecord(it))return m
   if(isPicDisc(it))discFaces(m).then(F=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const c=F[side]||F[side%2?side-1:side+1]||F[0];if(!c){rec.material[f].map=vinylCanvas(it,null,side);rec.material[f].color.set(0xffffff);rec.material[f].needsUpdate=true;return}const t=texOf(c);t.center.set(.5,.5);if(side%2===0)t.rotation=Math.PI;rec.material[f].map=t;rec.material[f].color.set(0xffffff);rec.material[f].needsUpdate=true})));
   else{const P=QS.roles(it.r).picked||{};
     // picks can name each side's label image, or a photo of the whole side (an etched side, say) to use as it is
-    const pickedSides=P.recLabels||P.recFaces?Promise.all([0,1,2,3].map(async side=>{const f=(P.recFaces||[])[side];if(f!=null){const img=await firstImg(srcFor(it,f));const b=img&&(discIn(img)||looseDisc(img));return img?{face:discCanvas(img,b,1024)}:null}
+    const pickedSides=(P.recLabels||P.recFaces)&&!sleeveOf(it)?Promise.all([0,1,2,3].map(async side=>{const f=(P.recFaces||[])[side];if(f!=null){const img=await firstImg(srcFor(it,f));const b=img&&(discIn(img)||looseDisc(img));return img?{face:discCanvas(img,b,1024)}:null}
         const l=(P.recLabels||[])[side];return l==null||l===false?null:{lab:await firstImg(srcFor(it,l))}})):null;
     (pickedSides||findLabels(it).then(L=>L.map(lab=>({lab})))).then(S=>m.recs.forEach((rec,k)=>[[1,2*k],[2,2*k+1]].forEach(([f,side])=>{const s=S[side]||(side%2?S[side-1]:null)||{};
       let t;if(s.face){t=texOf(s.face);t.center.set(.5,.5);if(side%2===0)t.rotation=Math.PI}else t=vinylCanvas(it,s.lab||null,side,(P.recLabels||[])[side]===false);
