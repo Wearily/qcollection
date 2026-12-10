@@ -20,9 +20,9 @@ Releases still in `supplementary.csv` but no longer on the wantlist appear under
 Paste it into the page's **Discogs token** box. It's kept only in that browser, never in this repo.
 With a token, the pages can read the Queen folder and your notes, and look up suggested prices. Make one at https://www.discogs.com/settings/developers.
 
-## Turning on the site
-Settings → Pages → Build and deployment → Source: **Deploy from a branch** → Branch: **main**, folder **/ (root)** → Save.
-The site will be at https://wearily.github.io/qcollection/ about a minute later.
+## Publishing
+`.github/workflows/pages.yml` publishes the site on every push to `main`
+(Settings → Pages → Source: **GitHub Actions**). It's at https://wearily.github.io/qcollection/.
 
 ## Which image is which (`images.json`)
 The shelf reads every image on a listing from Discogs. Normally image 1 is the front and image 2 is the back. Where that's wrong, add the release to `images.json`, counting positions from 0 in the listing's order:
