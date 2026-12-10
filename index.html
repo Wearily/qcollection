@@ -400,12 +400,31 @@ function trayCuts(img){
 }
 function crop(img,x0,x1){const w=Math.max(1,Math.round((x1-x0)*img.width)),c=document.createElement('canvas');c.width=w;c.height=img.height;c.getContext('2d').drawImage(img,Math.round(x0*img.width),0,w,img.height,0,0,w,img.height);return c}
 const texOf=src=>{const t=src.tagName==='CANVAS'?new THREE.CanvasTexture(src):new THREE.Texture(src);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.needsUpdate=true;return t};
+// a spine scanned some other way, named in images.json: spineImg (which image) and spineSide
+// ('left' or 'right' of the fold, or 'whole' for a strip scanned on its own, turned upright)
+function pickedSpine(m){
+  const it=m.userData.it,R=QS.roles(it.r),P=R.picked||{};if(P.spineImg==null||m.userData.pickedSpine)return;m.userData.pickedSpine=1;
+  loadFirst(srcFor(it,P.spineImg),img=>{if(!img)return;let c=null;
+    try{if(P.spineSide==='whole'){const wide=img.width>img.height;c=document.createElement('canvas');c.width=wide?img.height:img.width;c.height=wide?img.width:img.height;const x=c.getContext('2d');
+        if(wide){x.translate(c.width,0);x.rotate(Math.PI/2)}x.drawImage(img,0,0)}
+      else{const T=jSide(img,P.spineSide==='left'?1:-1);if(T)c=crop(img,T[0],T[1])}}catch(e){}
+    if(!c)return;const sp=m.material[4];sp.map=texOf(c);sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1});
+}
+// the fold nearest one edge (2.5–12% in), for a J-card's attached spine
+function jSide(img,dir){
+  const W=400,H=Math.max(40,Math.round(400*img.height/img.width)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(img,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data,col=[];for(let i=0;i<W;i++){let r=0,g=0,b=0;for(let y=0;y<H;y++){const o=(y*W+i)*4;r+=d[o];g+=d[o+1];b+=d[o+2]}col.push([r/H,g/H,b/H])}
+  const avg=(i0,i1)=>{const m=[0,0,0];for(let i=i0;i<i1;i++){m[0]+=col[i][0];m[1]+=col[i][1];m[2]+=col[i][2]}return m.map(v=>v/(i1-i0))};
+  const e=dir>0?0:W-1;let best=0,at=-1;for(let k=Math.round(W*.025);k<=Math.round(W*.12);k++){const f=e+dir*k;const a=avg(f-3,f),b=avg(f+1,f+4),sc=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);if(sc>best){best=sc;at=f}}
+  if(best<20)return null;return dir>0?[0,(at-1)/W]:[(at+2)/W,1];
+}
 // the back cover on the back face (and, for a CD, its real spine)
 function dressBack(m){
   const it=m.userData.it,D=dims(it),mat=m.material[1];if(sleeveOf(it)||m.userData.backed)return;m.userData.backed=1;
+  QS.picksReady.then(()=>pickedSpine(m));
   withImages(it,R=>loadFirst(srcFor(it,R.back),img=>{if(!img)return;
     let face=img;
-    if(it.k==='cd'&&isTray(img)&&R.picked.spine!==false){try{const T=trayCuts(img);if(T){face=crop(img,T.panel[0],T.panel[1]);const sp=m.material[4];sp.map=texOf(crop(img,T.spine[0],T.spine[1]));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}}catch(e){face=img}}
+    if(it.k==='cd'&&isTray(img)&&R.picked.spine!==false&&R.picked.spineImg==null){try{const T=trayCuts(img);if(T){face=crop(img,T.panel[0],T.panel[1]);const sp=m.material[4];sp.map=texOf(crop(img,T.spine[0],T.spine[1]));sp.bumpMap=null;sp.needsUpdate=true;m.userData.realSpine=1}}catch(e){face=img}}
     const t=texOf(face),ia=(face.width)/(face.height),fa=D.d/D.h;
     if(ia>fa){t.repeat.x=fa/ia;t.offset.x=(1-t.repeat.x)/2}else if(ia<fa){t.repeat.y=ia/fa;t.offset.y=(1-t.repeat.y)/2}
     mat.map=t;mat.color.set(0xffffff);mat.needsUpdate=true}));

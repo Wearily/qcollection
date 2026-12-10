@@ -46,7 +46,9 @@
   "back": 2
  },
  "540832": {
-  "back": 2
+  "back": 2,
+  "spineImg": 1,
+  "spineSide": "left"
  },
  "1775572": {
   "back": 2
@@ -84,7 +86,9 @@
   ]
  },
  "1104540": {
-  "spine": false
+  "spineImg": 1,
+  "spineSide": "left",
+  "back": 2
  },
  "1614644": {
   "spine": false
@@ -93,12 +97,51 @@
   "spine": false
  },
  "435280": {
-  "spine": false
+  "spineImg": 1,
+  "spineSide": "left",
+  "back": 2
  },
  "4713877": {
   "spine": false
  },
  "5097848": {
   "spine": false
+ },
+ "2058749": {
+  "spineImg": 1,
+  "spineSide": "left",
+  "back": 2
+ },
+ "1199345": {
+  "spineImg": 1,
+  "spineSide": "left",
+  "back": 2
+ },
+ "826835": {
+  "spineImg": 1,
+  "spineSide": "left",
+  "back": 2
+ },
+ "327435": {
+  "spineImg": 1,
+  "spineSide": "whole",
+  "back": 3
+ },
+ "440439": {
+  "spineImg": 1,
+  "spineSide": "whole",
+  "back": 3
+ },
+ "1259524": {
+  "spineImg": 1,
+  "spineSide": "whole",
+  "back": 2
+ },
+ "585371": {
+  "spineImg": 2,
+  "spineSide": "whole"
+ },
+ "3830676": {
+  "back": 2
  }
 }
