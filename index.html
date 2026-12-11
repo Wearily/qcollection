@@ -795,7 +795,8 @@ function vinylCanvas(it,lab,side,bare){
   const g=x.createConicGradient?x.createConicGradient(.6,C,C):null;if(g){g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.08,'rgba(255,255,255,.09)');g.addColorStop(.16,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,0)');g.addColorStop(.58,'rgba(255,255,255,.07)');g.addColorStop(.66,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(C,C,C,0,7);x.arc(C,C,LR,0,7,true);x.fill()}
   x.save();x.beginPath();x.arc(C,C,LR,0,7);x.clip();
   if(bare){x.fillStyle=vinylLook(it).base;x.fillRect(0,0,N,N);x.fillStyle='rgba(255,255,255,.05)';x.fillRect(0,0,N,N)}
-  else if(lab){const L=labelOnly(lab)||lab,k=Math.max(2*LR/L.width,2*LR/L.height);x.drawImage(L,C-L.width*k/2,C-L.height*k/2,L.width*k,L.height*k)}
+  // labelFull pick: the photo is already just the label, edge to edge (dark labels the auto crop misreads)
+  else if(lab){const L=(QS.roles(it.r).picked||{}).labelFull?lab:labelOnly(lab)||lab,k=Math.max(2*LR/L.width,2*LR/L.height);x.drawImage(L,C-L.width*k/2,C-L.height*k/2,L.width*k,L.height*k)}
   else{const bg=colOf(it);x.fillStyle=bg;x.fillRect(0,0,N,N);const fg=inkOn(bg),sc=LR/256;x.fillStyle=fg;x.textAlign='center';x.textBaseline='middle';
     setF(x,'600 X Oswald,"Arial Narrow",sans-serif',34*sc,.12);x.fillText(it.a.toUpperCase(),C,C-LR*.55,LR*1.5);
     setF(x,'400 X "Instrument Serif",Georgia,serif',40*sc,0);x.fillText(it.k==='seven'?(it.t.split(' / ')[side%2]||it.t.split(' / ')[0]).trim():it.t.split(' = ')[0],C,C+LR*.45,LR*1.6);

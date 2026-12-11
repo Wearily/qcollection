@@ -1288,7 +1288,8 @@
   "recLabels": [
    2,
    3
-  ]
+  ],
+  "labelFull": 1
  },
  "3248693": {
   "sleeve": "auto"
@@ -1300,11 +1301,12 @@
   "sleeve": "auto"
  },
  "5279148": {
-  "back": 0,
+  "back": 3,
   "recFaces": [
    2,
    2
-  ]
+  ],
+  "note": "Back cut from the photo of the sleeve with the record beside it (image 3)."
  },
  "3560443": {
   "back": 4,
@@ -1355,6 +1357,7 @@
   "recLabels": [
    2,
    3
-  ]
+  ],
+  "labelFull": 1
  }
 }
