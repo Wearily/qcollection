@@ -348,6 +348,8 @@ const SLV={emi:{f:'sleeves/emi-front.png',b:'sleeves/emi-back.png',col:'#c2363e'
   elektra:{f:'sleeves/elektra.png',b:'sleeves/elektra.png',col:'#8c9048',hf:[.478,.491,.238],hb:[.478,.491,.238]},
   plain:{col:'#ece8de',hf:[.5,.5,.205],hb:[.5,.5,.205]},
   // Elektra's green US sleeve of 1973–74 (Keep Yourself Alive E-45268, Liar EK-45884): the lip at the top is white on the front, green on the back
+  // WEA Records Pty. Limited's black company sleeve (Australia), the same both sides
+  wea:{f:'sleeves/wea.png',b:'sleeves/wea.png',col:'#1c1a1f',hf:[.4916,.4972,.2367],hb:[.4916,.4972,.2367]},
   elektra73:{f:'sleeves/elektra73-front.png',b:'sleeves/elektra73-back.png',col:'#287d34',hf:[.506,.511,.226],hb:[.506,.511,.226]}};
 function sleeveOf(it){
   if(!it||it.k!=='seven')return null;const N=it.notes||[],pk=(QS.roles(it.r).picked||{}).sleeve;
