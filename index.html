@@ -347,19 +347,22 @@ function drawSleeve(it,fw,fh){
 const SLV={emi:{f:'sleeves/emi-front.png',b:'sleeves/emi-back.png',col:'#c2363e',hf:[.501,.523,.228],hb:[.502,.525,.228]},
   elektra:{f:'sleeves/elektra.png',b:'sleeves/elektra.png',col:'#8c9048',hf:[.478,.491,.238],hb:[.478,.491,.238]},
   plain:{col:'#ece8de',hf:[.5,.5,.205],hb:[.5,.5,.205]},
+  dark:{tone:'dark',col:'#2d2c2f',hf:[.5,.5,.205],hb:[.5,.5,.205]},
   // Elektra's green US sleeve of 1973–74 (Keep Yourself Alive E-45268 before 1975 and EK-45863, Liar EK-45884; the 1975 E-45268 is in the standard sleeve): the lip at the top is white on the front, green on the back
   // WEA Records Pty. Limited's black company sleeve (Australia), the same both sides
   wea:{f:'sleeves/wea.png',b:'sleeves/wea.png',col:'#1c1a1f',hf:[.4916,.4972,.2367],hb:[.4916,.4972,.2367]},
   elektra73:{f:'sleeves/elektra73-front.png',b:'sleeves/elektra73-back.png',col:'#287d34',hf:[.506,.511,.226],hb:[.506,.511,.226]}};
 function sleeveOf(it){
   if(!it||it.k!=='seven')return null;const N=it.notes||[],pk=(QS.roles(it.r).picked||{}).sleeve;
-  // 'auto': the listing starts with the bare labels (no picture sleeve), so it goes in its label's company sleeve, else a plain one
-  if(pk==='auto')return isPicDisc(it)?null:(/\bE-?45268\b/i.test(it.c)&&+it.y&&+it.y<=1974||/\bEK-?458(84|63)\b/i.test(it.c))?'elektra73':/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain';
-  if(pk!==undefined)return pk||null;
+  // from your own notes (collection copies): a company or generic sleeve, or none at all (a plain white paper one)
   const cond=it.sc||(N.find(n=>/sleeve/i.test(n[0]))||[])[1]||'',note=[it.no,...N.filter(n=>/note/i.test(n[0])).map(n=>n[1])].filter(Boolean).join(' ');
-  if(/company|generic/i.test(cond)||/company sleeve|generic\s+(\w+\s+)?sleeve/i.test(note))return/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain';
-  // singles that came with no sleeve sit in a plain white paper one
-  return/no cover|no sleeve/i.test(cond)||/^no (sleeve|cover)\b/i.test(note.trim())?'plain':null;
+  const noted=/company|generic/i.test(cond)||/company sleeve|generic\s+(\w+\s+)?sleeve/i.test(note)?(/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain')
+    :/no cover|no sleeve/i.test(cond)||/^no (sleeve|cover)\b/i.test(note.trim())?'plain':null;
+  // 'auto': the listing starts with the bare labels (no picture sleeve), so it goes in its label's company sleeve, else a plain one;
+  // your own notes win when there are any (the same release in the collection)
+  if(pk==='auto')return noted||(isPicDisc(it)?null:(/\bE-?45268\b/i.test(it.c)&&+it.y&&+it.y<=1974||/\bEK-?458(84|63)\b/i.test(it.c))?'elektra73':/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain');
+  if(pk!==undefined)return pk||null;
+  return noted;
 }
 const slvImg=new Map();
 const loadImg=(src,cors)=>new Promise(res=>{if(!src)return res(null);const i=new Image();if(cors)i.crossOrigin='anonymous';i.referrerPolicy='no-referrer';i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src});
@@ -367,7 +370,7 @@ async function firstImg(list){for(const s of list){const i=await loadImg(s,true)
 // the sleeve, with a black record behind it and the record's label showing through the hole
 function sleeveCanvas(it,side){
   const key=it.r+side;if(slvImg.has(key))return slvImg.get(key);
-  const p=(async()=>{const S=SLV[sleeveOf(it)],sl=S.f?await loadImg(side==='b'?S.b:S.f):plainSleeve(),W=512,H=sl?Math.round(W*sl.height/sl.width):W;
+  const p=(async()=>{const S=SLV[sleeveOf(it)],sl=S.f?await loadImg(side==='b'?S.b:S.f):plainSleeve(S.tone),W=512,H=sl?Math.round(W*sl.height/sl.width):W;
     const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),[hx,hy,hr]=side==='b'?S.hb:S.hf,cx=hx*W,cy=hy*H,R=hr*W;
     x.fillStyle='#121212';x.fillRect(0,0,W,H);x.strokeStyle='rgba(255,255,255,.07)';x.lineWidth=1;for(let r=R*1.12;r<W*.75;r+=2.6){x.beginPath();x.arc(cx,cy,r,0,7);x.stroke()}
     // the front shows the A-side label through the hole, the back the B-side (Discogs' second image)
@@ -389,7 +392,7 @@ function labelOnly(img){try{
 // a company or plain sleeve with the record out: just the sleeve, the hole see-through
 const emptySlv=new Map();
 function emptySleeveCanvas(it,side){const key=sleeveOf(it)+side;if(emptySlv.has(key))return emptySlv.get(key);
-  const p=(async()=>{const S=SLV[sleeveOf(it)],sl=S.f?await loadImg(side==='b'?S.b:S.f):plainSleeve(),W=512,H=sl?Math.round(W*sl.height/sl.width):W,c=document.createElement('canvas');c.width=W;c.height=H;if(sl)c.getContext('2d').drawImage(sl,0,0,W,H);return c})();
+  const p=(async()=>{const S=SLV[sleeveOf(it)],sl=S.f?await loadImg(side==='b'?S.b:S.f):plainSleeve(S.tone),W=512,H=sl?Math.round(W*sl.height/sl.width):W,c=document.createElement('canvas');c.width=W;c.height=H;if(sl)c.getContext('2d').drawImage(sl,0,0,W,H);return c})();
   emptySlv.set(key,p);return p}
 function emptySleeve(m,out){const ud=m.userData,it=ud.it,mats=[m.material[0],m.material[1]];
   if(out){if(!ud.fullSl)ud.fullSl=mats.map(mm=>mm.map);
@@ -397,14 +400,16 @@ function emptySleeve(m,out){const ud=m.userData,it=ud.it,mats=[m.material[0],m.m
   else if(ud.fullSl){mats.forEach((mm,i)=>{if(ud.fullSl[i])mm.map=ud.fullSl[i];mm.alphaTest=0;mm.needsUpdate=true});ud.fullSl=null}}
 // a plain white paper sleeve: centre hole and a thumb cut, both see-through
 let plainC=null;
-function plainSleeve(){
-  if(plainC)return plainC;const W=512,c=document.createElement('canvas');c.width=c.height=W;const x=c.getContext('2d'),r=rng(77);
-  const g=x.createLinearGradient(0,0,W,W);g.addColorStop(0,'#f6f3ec');g.addColorStop(1,'#e6e1d6');x.fillStyle=g;x.fillRect(0,0,W,W);
-  x.lineWidth=.7;for(let i=0;i<1400;i++){const px=r()*W,py=r()*W,a=r()*Math.PI,l=3+r()*8;x.strokeStyle=`rgba(120,100,70,${.03+r()*.05})`;x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(a)*l,py+Math.sin(a)*l);x.stroke()}
-  x.strokeStyle='rgba(90,80,60,.12)';x.lineWidth=2;x.strokeRect(6,6,W-12,W-12);
+// tone 'dark': the near-black dark grey paper sleeve (UK Love Of My Life, EMI 2959)
+const plainCs={};
+function plainSleeve(tone){
+  if(!tone&&plainC)return plainC;if(tone&&plainCs[tone])return plainCs[tone];const dk=tone==='dark',W=512,c=document.createElement('canvas');c.width=c.height=W;const x=c.getContext('2d'),r=rng(77);
+  const g=x.createLinearGradient(0,0,W,W);g.addColorStop(0,dk?'#353437':'#f6f3ec');g.addColorStop(1,dk?'#262528':'#e6e1d6');x.fillStyle=g;x.fillRect(0,0,W,W);
+  x.lineWidth=.7;for(let i=0;i<1400;i++){const px=r()*W,py=r()*W,a=r()*Math.PI,l=3+r()*8;x.strokeStyle=dk?`rgba(255,255,255,${.015+r()*.03})`:`rgba(120,100,70,${.03+r()*.05})`;x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(a)*l,py+Math.sin(a)*l);x.stroke()}
+  x.strokeStyle=dk?'rgba(255,255,255,.08)':'rgba(90,80,60,.12)';x.lineWidth=2;x.strokeRect(6,6,W-12,W-12);
   x.globalCompositeOperation='destination-out';x.beginPath();x.arc(W/2,W/2,W*.205,0,7);x.fill();x.beginPath();x.arc(W/2,0,W*.09,0,Math.PI);x.fill();
-  x.globalCompositeOperation='source-over';x.strokeStyle='rgba(90,80,60,.25)';x.lineWidth=1.5;x.beginPath();x.arc(W/2,W/2,W*.205,0,7);x.stroke();
-  return plainC=c;
+  x.globalCompositeOperation='source-over';x.strokeStyle=dk?'rgba(0,0,0,.4)':'rgba(90,80,60,.25)';x.lineWidth=1.5;x.beginPath();x.arc(W/2,W/2,W*.205,0,7);x.stroke();
+  if(tone)return plainCs[tone]=c;return plainC=c;
 }
 function sleeveTex(c){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
 // an image on the listing by position: 0 is the main cover; others come from Discogs, or from this repo's images/ folder

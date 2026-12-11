@@ -1201,7 +1201,9 @@
   "sleeve": "auto"
  },
  "2376642": {
-  "sleeve": "auto"
+  "sleeve": "dark",
+  "label": 0,
+  "labelB": 1
  },
  "6447049": {
   "sleeve": "auto"
@@ -1279,5 +1281,80 @@
    5
   ],
   "exact": 1
+ },
+ "2651020": {
+  "front": 4,
+  "back": 1,
+  "recLabels": [
+   2,
+   3
+  ]
+ },
+ "3248693": {
+  "sleeve": "auto"
+ },
+ "7696758": {
+  "sleeve": "auto"
+ },
+ "1578802": {
+  "sleeve": "auto"
+ },
+ "5279148": {
+  "back": 0,
+  "recFaces": [
+   2,
+   2
+  ]
+ },
+ "3560443": {
+  "back": 4,
+  "recLabels": [
+   1,
+   2
+  ]
+ },
+ "4946443": {
+  "back": 3,
+  "recLabels": [
+   4,
+   5
+  ]
+ },
+ "6461168": {
+  "back": 3,
+  "recLabels": [
+   4,
+   5
+  ]
+ },
+ "7611970": {
+  "back": 5,
+  "recLabels": [
+   1,
+   2
+  ]
+ },
+ "15495822": {
+  "back": 3,
+  "recLabels": [
+   4,
+   5
+  ]
+ },
+ "1118896": {
+  "back": 0,
+  "recLabels": [
+   1,
+   2
+  ],
+  "note": "No scan of the back; the front picture is used on both sides."
+ },
+ "2687498": {
+  "front": 1,
+  "back": 0,
+  "recLabels": [
+   2,
+   3
+  ]
  }
 }
