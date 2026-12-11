@@ -347,14 +347,14 @@ function drawSleeve(it,fw,fh){
 const SLV={emi:{f:'sleeves/emi-front.png',b:'sleeves/emi-back.png',col:'#c2363e',hf:[.501,.523,.228],hb:[.502,.525,.228]},
   elektra:{f:'sleeves/elektra.png',b:'sleeves/elektra.png',col:'#8c9048',hf:[.478,.491,.238],hb:[.478,.491,.238]},
   plain:{col:'#ece8de',hf:[.5,.5,.205],hb:[.5,.5,.205]},
-  // Elektra's green US sleeve of 1973–74 (Keep Yourself Alive E-45268 and Liar EK-45884 pressed before 1975; the 1975 pressings are in the standard sleeve): the lip at the top is white on the front, green on the back
+  // Elektra's green US sleeve of 1973–74 (Keep Yourself Alive E-45268 before 1975 and EK-45863, Liar EK-45884; the 1975 E-45268 is in the standard sleeve): the lip at the top is white on the front, green on the back
   // WEA Records Pty. Limited's black company sleeve (Australia), the same both sides
   wea:{f:'sleeves/wea.png',b:'sleeves/wea.png',col:'#1c1a1f',hf:[.4916,.4972,.2367],hb:[.4916,.4972,.2367]},
   elektra73:{f:'sleeves/elektra73-front.png',b:'sleeves/elektra73-back.png',col:'#287d34',hf:[.506,.511,.226],hb:[.506,.511,.226]}};
 function sleeveOf(it){
   if(!it||it.k!=='seven')return null;const N=it.notes||[],pk=(QS.roles(it.r).picked||{}).sleeve;
   // 'auto': the listing starts with the bare labels (no picture sleeve), so it goes in its label's company sleeve, else a plain one
-  if(pk==='auto')return isPicDisc(it)?null:/\bE-?45268\b|\bEK-?45884\b/i.test(it.c)&&+it.y&&+it.y<=1974?'elektra73':/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain';
+  if(pk==='auto')return isPicDisc(it)?null:(/\bE-?45268\b/i.test(it.c)&&+it.y&&+it.y<=1974||/\bEK-?458(84|63)\b/i.test(it.c))?'elektra73':/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain';
   if(pk!==undefined)return pk||null;
   const cond=it.sc||(N.find(n=>/sleeve/i.test(n[0]))||[])[1]||'',note=[it.no,...N.filter(n=>/note/i.test(n[0])).map(n=>n[1])].filter(Boolean).join(' ');
   if(/company|generic/i.test(cond)||/company sleeve|generic\s+(\w+\s+)?sleeve/i.test(note))return/elektra/i.test(it.l)?'elektra':/\bEMI\b/.test(it.l)?'emi':'plain';
