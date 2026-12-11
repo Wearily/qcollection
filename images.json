@@ -332,7 +332,6 @@
   ]
  },
  "25203454": {
-  "frontEmpty": 4,
   "recFaces": [
    2,
    3
@@ -442,7 +441,6 @@
  },
  "1359041": {},
  "4275804": {},
- "7696758": {},
  "2430726": {
   "recLabels": [
    2,
@@ -1017,5 +1015,216 @@
    3,
    4
   ]
+ },
+ "2978252": {
+  "sleeve": "auto"
+ },
+ "3675316": {
+  "sleeve": "auto"
+ },
+ "3774017": {
+  "sleeve": "auto"
+ },
+ "7724791": {
+  "sleeve": "auto"
+ },
+ "24395747": {
+  "sleeve": "auto"
+ },
+ "4707332": {
+  "sleeve": "auto"
+ },
+ "1891416": {
+  "sleeve": "auto"
+ },
+ "917755": {
+  "sleeve": "auto"
+ },
+ "3774082": {
+  "sleeve": "auto"
+ },
+ "616878": {
+  "sleeve": "auto"
+ },
+ "18204994": {
+  "sleeve": "auto"
+ },
+ "2480724": {
+  "sleeve": "auto"
+ },
+ "16111521": {
+  "sleeve": "auto"
+ },
+ "3774078": {
+  "sleeve": "auto"
+ },
+ "1915348": {
+  "sleeve": "auto"
+ },
+ "6460420": {
+  "sleeve": "auto"
+ },
+ "6460400": {
+  "sleeve": "auto"
+ },
+ "5826491": {
+  "sleeve": "auto"
+ },
+ "12699917": {
+  "sleeve": "auto"
+ },
+ "3325912": {
+  "sleeve": "auto"
+ },
+ "4188476": {
+  "sleeve": "auto"
+ },
+ "2690745": {
+  "sleeve": "auto"
+ },
+ "3230988": {
+  "sleeve": "auto"
+ },
+ "5457850": {
+  "sleeve": "auto"
+ },
+ "19277053": {
+  "sleeve": "auto"
+ },
+ "2463345": {
+  "sleeve": "auto"
+ },
+ "2293139": {
+  "sleeve": "auto"
+ },
+ "3233365": {
+  "sleeve": "auto"
+ },
+ "8262316": {
+  "sleeve": "auto"
+ },
+ "12703787": {
+  "sleeve": "auto"
+ },
+ "2466865": {
+  "sleeve": "auto"
+ },
+ "956883": {
+  "sleeve": "auto"
+ },
+ "5388740": {
+  "sleeve": "auto"
+ },
+ "5516775": {
+  "sleeve": "auto"
+ },
+ "2111435": {
+  "sleeve": "auto"
+ },
+ "6464150": {
+  "sleeve": "auto"
+ },
+ "1104411": {
+  "sleeve": "auto"
+ },
+ "8279955": {
+  "sleeve": "auto",
+  "label": 1,
+  "labelB": 2
+ },
+ "12015934": {
+  "sleeve": "auto"
+ },
+ "1141055": {
+  "sleeve": "auto"
+ },
+ "30829014": {
+  "sleeve": "auto"
+ },
+ "7983182": {
+  "sleeve": "auto"
+ },
+ "5780311": {
+  "sleeve": "auto"
+ },
+ "23693525": {
+  "sleeve": "auto"
+ },
+ "3760128": {
+  "sleeve": "auto"
+ },
+ "5277179": {
+  "sleeve": "auto"
+ },
+ "3760122": {
+  "sleeve": "auto"
+ },
+ "3816664": {
+  "sleeve": "auto"
+ },
+ "3761949": {
+  "sleeve": "auto"
+ },
+ "12816901": {
+  "sleeve": "auto"
+ },
+ "32540058": {
+  "sleeve": "auto"
+ },
+ "13842429": {
+  "sleeve": "auto"
+ },
+ "4578199": {
+  "sleeve": "auto"
+ },
+ "741756": {
+  "sleeve": "auto",
+  "label": 1,
+  "labelB": 2
+ },
+ "3355838": {
+  "sleeve": "auto"
+ },
+ "6344120": {
+  "sleeve": "auto"
+ },
+ "1355686": {
+  "sleeve": "auto"
+ },
+ "964440": {
+  "sleeve": "auto"
+ },
+ "3418727": {
+  "sleeve": "auto"
+ },
+ "896629": {
+  "sleeve": "auto"
+ },
+ "2376642": {
+  "sleeve": "auto"
+ },
+ "6447049": {
+  "sleeve": "auto"
+ },
+ "6447013": {
+  "sleeve": "auto"
+ },
+ "2044602": {
+  "sleeve": "auto"
+ },
+ "10577851": {
+  "sleeve": "auto"
+ },
+ "3571504": {
+  "sleeve": "auto"
+ },
+ "427785": {
+  "sleeve": "auto"
+ },
+ "2549171": {
+  "back": null
+ },
+ "7499354": {
+  "back": 3
  }
 }
